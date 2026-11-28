@@ -114,3 +114,43 @@ public/vendor/           Firebase SDK 10.12.2, SheetJS, pdf.js, QR generator (no
 firebase emulators:start --project demo-siamcars --only auth,firestore,hosting
 # open http://127.0.0.1:5000  (uses throw-away local data, never your real database)
 ```
+
+---
+
+## Version 2: the full car deal
+
+| Menu | What it is for | Who |
+|---|---|---|
+| **Today / My work** | What needs doing now: release originals, chase balances, choose or pay suppliers, follow-ups. Totals owed by customers and to suppliers, profit this month | Admin sees everything; staff see their own |
+| **Enquiries** | A customer asks for a price. Note the car, price sent and a follow-up date. **Make invoice** turns it into a filled-in invoice | Staff see their own |
+| **Deals** | Every issued invoice as a board: payment → supplier → loading → copy documents → balance → originals | Staff see their own |
+| **Deal page** | Customer payments and balance, vehicles and suppliers, shipment, documents, reminder by WhatsApp or e-mail, activity log. **Original B/L / surrender stays locked until the balance is zero.** Admins can override, and must give a reason, which is logged | Staff record payments, shipment and documents |
+| **Supplier stock** | Every supplier's list in one search. Upload their Excel or paste it; tick "replace" for daily lists. Choosing a car on a deal reserves it | Staff see cars and selling prices only, never costs or supplier names |
+| **Suppliers** | Contacts, bank details, how much you owe each one | Admin only |
+| **Customers** | Statement of account per customer, printable | Admin only |
+
+Admin-only data (buying costs, supplier payments, profit) is kept in separate database records that staff cannot read. The security rules enforce this, not just the screens.
+
+**Exchange rates** (Settings → Exchange rates): used when a payment or cost is in another currency. Update them when rates move.
+
+### Two books: ALL CUSTOMERS and DUBAI ALL CUSTOMERS
+Like your two folders, everything is kept in two books with their own tab on Today, Invoices, Deals, Customers and Enquiries. **Both** shows them together. The tab you choose stays selected as you move between pages.
+- Imported invoices go into the book of the folder they came from.
+- New invoices go into the book of the tab you are on, or the company's default book when you are on Both. Change it in the **Book** box on the invoice.
+- Rename the books in Settings → Numbering & QR.
+
+### Old invoices, version 2
+1. **Import old invoices → Choose folder → ALL CUSTOMERS**, then **Choose folder → DUBAI ALL CUSTOMERS**. Both go into the same list.
+2. Each customer sub-folder becomes one customer, even if the name is spelled differently inside the invoices.
+3. Excel and PDF copies of the same invoice are merged and imported once. An invoice found in both folders is stored once and shows on both tabs. The Excel copy wins, and the date comes from the PDF when the Excel file uses =TODAY().
+4. The company is read from the top of each invoice: SIAM B K K, the old name SIAM INTERNATIONAL (shown as "old name"), Roni Motors, or any other company. Other companies get their own archive profile, which you can switch on for new invoices in Settings.
+5. Importing the same folders again never creates duplicates.
+
+### Updating an existing install
+Extract the new files over your `siam-cars` folder (keep your `.firebaserc` and `.github`), then:
+```powershell
+firebase deploy --only firestore:rules
+git add .
+git commit -m "Deals, enquiries, stock, import v2"
+git push
+```

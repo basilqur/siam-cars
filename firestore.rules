@@ -38,7 +38,10 @@ service cloud.firestore {
         || (active() && request.resource.data.createdBy == request.auth.uid && request.resource.data.status in ['draft', 'issued']);
       allow update: if admin()
         || (active() && resource.data.createdBy == request.auth.uid && resource.data.status == 'draft'
-            && request.resource.data.createdBy == request.auth.uid && request.resource.data.status in ['draft', 'issued']);
+            && request.resource.data.createdBy == request.auth.uid && request.resource.data.status in ['draft', 'issued'])
+        // staff may record payments, shipment and documents on their own issued invoices, nothing else
+        || (active() && resource.data.createdBy == request.auth.uid && resource.data.status == 'issued'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deal', 'updatedAt']));
       allow delete: if admin() || (active() && resource.data.createdBy == request.auth.uid && resource.data.status == 'draft');
     }
 
@@ -51,6 +54,18 @@ service cloud.firestore {
     }
 
     match /customers/{key} { allow read, create, update: if active(); allow delete: if admin(); }
+    // admin only: supplier costs and profit per deal, suppliers, buying prices
+    match /private/{id} { allow read, write: if admin(); }
+    match /suppliers/{id} { allow read, write: if admin(); }
+    match /stockCost/{id} { allow read, write: if admin(); }
+    // everyone signed in sees the available cars (no buying prices in here)
+    match /stock/{id} { allow read: if active(); allow write: if admin(); }
+    match /enquiries/{id} {
+      allow read: if admin() || (active() && resource.data.createdBy == request.auth.uid);
+      allow create: if active() && request.resource.data.createdBy == request.auth.uid;
+      allow update: if admin() || (active() && resource.data.createdBy == request.auth.uid && request.resource.data.createdBy == request.auth.uid);
+      allow delete: if admin() || (active() && resource.data.createdBy == request.auth.uid);
+    }
     match /counters/{id} { allow read, write: if active(); }
     match /assets/{id} { allow read: if active(); allow write: if admin(); }
   }

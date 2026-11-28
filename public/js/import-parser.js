@@ -30,13 +30,13 @@
 
   /* ---------- turning files into grids ---------- */
   function gridsFromWorkbook(XLSX, data) {
-    const wb = XLSX.read(data, { type: 'array', cellDates: false, cellFormula: false, cellStyles: false, cellNF: true });
+    const wb = XLSX.read(data, { type: 'array', cellDates: false, cellFormula: true, cellStyles: false, cellNF: true });
     return wb.SheetNames.map(name => {
       const ws = wb.Sheets[name]; const rows = [];
       if (ws['!ref']) { const R = XLSX.utils.decode_range(ws['!ref']); const maxR = Math.min(R.e.r, R.s.r + 3000), maxC = Math.min(R.e.c, 40);
         for (let r = R.s.r; r <= maxR; r++) { const row = [];
           for (let c = R.s.c; c <= maxC; c++) { const x = ws[XLSX.utils.encode_cell({ r, c })]; if (!x || x.v == null || x.v === '') continue;
-            if (x.t === 'n' && x.z && XLSX.SSF.is_date(x.z)) { const p = XLSX.SSF.parse_date_code(x.v); if (p) { row.push({ x: c, t: '', n: null, d: null, ds: p.y + '-' + pad(p.m) + '-' + pad(p.d) }); continue; } }
+            if (x.t === 'n' && x.z && XLSX.SSF.is_date(x.z)) { const p = XLSX.SSF.parse_date_code(x.v); if (p) { row.push({ x: c, t: '', n: null, d: null, ds: p.y + '-' + pad(p.m) + '-' + pad(p.d), fx: x.f || '' }); continue; } }
             if (x.t === 'e') continue;
             const v = x.t === 'n' ? x.v : (x.w != null && x.t !== 's' ? x.w : x.v); const cc = cell(c, v); if (cc.t || cc.n != null) row.push(cc); }
           rows[r - R.s.r] = row; }
@@ -223,7 +223,9 @@
     let no = rawNo, title = '';
     const m = N(rawNo).match(/^([A-Z]{0,5}[-\/]?\d{1,4}[-\/]\d{1,6}(?:[-\/]\d{1,6})?)\s+(.+)$/i);
     if (m) { no = m[1]; title = m[2]; }
-    const templ = !name || /^0*1$/.test(N(rawNo)) || !items.length;
+    const templ = !name || !items.length;
+    const dateFormula = !!(F.date && F.date.fx && /TODAY|NOW/i.test(F.date.fx));
+    if (/^0*\d{1,2}$/.test(N(rawNo))) warn.push('Invoice number ' + N(rawNo) + ' is not unique (template number).');
     if (!N(no)) warn.push('No invoice number found.');
     if (!name) warn.push('No customer name found.');
     let date = toDate(F.date); if (!date) warn.push('No date found.');
@@ -237,6 +239,14 @@
     const country = clean(txt('country')) || titleCase(dest);
     if (addr && dest && U(addr).endsWith(U(dest)) === false && !U(addr).includes(U(dest))) { /* keep as is */ }
     const sameShip = !shipLines || !sh.name || U(sh.name) === U(name);
+    // issuer: the company printed at the top, before the title / first labels
+    const COMPANY_RE = /\b(CO\.?,?\s*LTD|COMPANY|LIMITED|L\.?\s?L\.?\s?C|LLC|TRADING|MOTORS?|AUTOMOBILES?|INC\.?|CORP(ORATION)?|FZ-?E|FZCO|FZ-LLC|ENTERPRISES?|INTERNATIONAL|GROUP|PTE|PTY|K\.?K\.?|GMBH|SARL)\b/i;
+    let titleRow = rows.findIndex((r, i) => i < 15 && r.some(c => /^(PROFORMA|COMMERCIAL|TAX|SALES)?\s*INVOICE$|^QUOTATION$/i.test(N(c.t))));
+    const hdrEnd = Math.min(headEnd, titleRow > 0 ? titleRow : 8, 10);
+    const hdrTexts = rows.slice(0, Math.max(hdrEnd, 1)).flat().map(c => N(c.t)).filter(Boolean);
+    let issuer = hdrTexts.find(t => COMPANY_RE.test(t) && !/@|WHATSAPP|FACEBOOK|TEL|PHONE|OFFICE|MOO|SOI|ROAD|STREET|P\.?O\.?\s*BOX/i.test(t) && t.length < 90) || '';
+    if (!issuer && F.by && COMPANY_RE.test(txt('by'))) issuer = txt('by');
+    const headerText = [...hdrTexts, txt('by')].join(' | ');
     const inv = {
       co, type, no: N(no), date, currency, incoterm, mark: 'ORIGINAL',
       preparedBy: clean(txt('by')), branch: clean(txt('sales')), ref: clean(txt('ref')), fxRate: fx, fxCur: fx ? 'THB' : '',
@@ -249,9 +259,9 @@
     };
     if (inv.ship.transit && /^\d+(\s*-\s*\d+)?$/.test(inv.ship.transit)) inv.ship.transit += ' days';
     const score = (name ? 2 : 0) + (no ? 1 : 0) + (date ? 1 : 0) + (out.length ? 2 : 0) + (grand != null ? 1 : 0);
-    return { inv, warnings: warn, template: templ, score, sum, grand };
+    return { inv, warnings: warn, template: templ, score, sum, grand, issuer: N(issuer), headerText, dateFormula };
   }
 
-  const api = { gridsFromWorkbook, gridsFromPdf, parse, MAKES, toDate };
+  const api = { gridsFromWorkbook, gridsFromPdf, parse, parseTitle, MAKES, toDate };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.ImportParser = api;
 })(typeof self !== 'undefined' ? self : this);
