@@ -433,21 +433,32 @@ function viewImport() {
 }
 async function parseFiles(files) {
   const st = $('#impStatus'), pg = $('#impProg'); pg.hidden = false; const bar = $('i', pg); ST.imp.busy = true;
-  try { if (files.some(f => /\.xls[xm]?$/i.test(f.name))) await loadScript('vendor/xlsx.full.min.js'); if (files.some(f => /\.pdf$/i.test(f.name))) { await loadScript('vendor/pdf.min.js'); window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.min.js'; } } catch (e) { toast(e.message, true); return; }
-  const pick = $('#impCo').value; const seenPaths = new Set(ST.imp.rows.map(r => r.path + '|' + r.sheet)); let i = 0, bad = 0, found = 0;
-  for (const f of files) {
-    i++; bar.style.width = (i / files.length * 100) + '%'; if (i % 3 === 0 || i === files.length) st.textContent = `Reading ${i} of ${files.length}: ${f.name}`;
-    const path = f.webkitRelativePath || f.name; const pi = pathInfo(path); const ext = /\.pdf$/i.test(f.name) ? 'pdf' : 'xlsx';
-    try { const buf = new Uint8Array(await f.arrayBuffer()); const grids = ext === 'pdf' ? await ImportParser.gridsFromPdf(window.pdfjsLib, buf) : ImportParser.gridsFromWorkbook(window.XLSX, buf);
-      for (const g of grids) { if (g.hidden || !g.rows.length || seenPaths.has(path + '|' + g.sheet)) continue; const r = ImportParser.parse(g, {}); if (r.score < 3) continue; found++;
+  const pick = $('#impCo').value; const seenPaths = new Set(ST.imp.rows.map(r => r.path + '|' + r.sheet)); let i = 0, bad = 0, found = 0; const t0 = Date.now();
+  let W = null; const fresh = () => { if (W) W.terminate(); W = new Worker('js/import-worker.js'); };
+  const readOne = f => new Promise(res => { const id = Math.random().toString(36).slice(2); let done = false; const fin = v => { if (done) return; done = true; clearTimeout(to); res(v); };
+    const to = setTimeout(() => fin({ ok: false, err: 'Took too long to read (over 60 seconds)', restart: true }), 60000);
+    W.onmessage = e => { if (e.data && e.data.id === id) fin(e.data); }; W.onerror = ev => { ev.preventDefault(); fin({ ok: false, err: ev.message || 'Could not read', restart: true }); };
+    W.postMessage({ id, file: f, name: f.name }); });
+  fresh();
+  try {
+    for (const f of files) {
+      i++; if (i > 1 && (i - 1) % 100 === 0) fresh();
+      const path = f.webkitRelativePath || f.name; const pi = pathInfo(path); const ext = /\.pdf$/i.test(f.name) ? 'pdf' : 'xlsx';
+      bar.style.width = (i / files.length * 100) + '%';
+      if (i % 3 === 0 || i === files.length) { const left = Math.round((Date.now() - t0) / i * (files.length - i) / 1000); st.textContent = `Reading ${i} of ${files.length} · ${found} invoices so far${left > 5 ? ` · about ${left > 90 ? Math.round(left / 60) + ' min' : left + ' s'} left` : ''} · ${f.name}`; }
+      if (f.size > 25e6) { bad++; ST.imp.rows.push({ path, file: pi.file, root: pi.root, book: bookOfRoot(pi.root, pi.dubai), sheet: '', ext, res: null, include: false, status: 'unread', note: 'File is too big (' + Math.round(f.size / 1e6) + ' MB) for an invoice' }); continue; }
+      const out = await readOne(f);
+      if (!out.ok) { bad++; if (out.restart) fresh(); ST.imp.rows.push({ path, file: pi.file, root: pi.root, book: bookOfRoot(pi.root, pi.dubai), sheet: '', ext, res: null, include: false, status: 'unread', note: 'Could not read this file' + (out.err ? ': ' + out.err : '') }); continue; }
+      for (const { sheet, res: r } of out.out) {
+        if (seenPaths.has(path + '|' + sheet)) continue; found++;
         let co = issuerToCo(r); let guessed = false; if (!co) { co = pick || (pi.dubai ? 'siam' : ''); guessed = !!co; }
         if (!r.inv.billTo.name && pi.cust) r.inv.billTo.name = pi.cust;
-        const cust = pi.cust || r.inv.billTo.name; ST.imp.rows.push({ path, file: pi.file, root: pi.root, book: bookOfRoot(pi.root, pi.dubai), sheet: g.sheet, ext, res: r, co, guessed, cust, custKey: E.custKey(cust), include: false, status: 'ok' }); } }
-    catch (e) { bad++; console.warn(path, e); ST.imp.rows.push({ path, file: pi.file, root: pi.root, sheet: '', ext, res: null, include: false, status: 'unread', note: 'Could not read this file' }); }
-    if (i % 4 === 0) await new Promise(r => setTimeout(r, 0));
-  }
+        const cust = pi.cust || r.inv.billTo.name; ST.imp.rows.push({ path, file: pi.file, root: pi.root, book: bookOfRoot(pi.root, pi.dubai), sheet, ext, res: r, co, guessed, cust, custKey: E.custKey(cust), include: false, status: 'ok' });
+      }
+    }
+  } finally { if (W) W.terminate(); W = null; }
   ST.imp.busy = false; pg.hidden = true; dedupe();
-  ST.imp.msg = `Read ${files.length} file${files.length === 1 ? '' : 's'} and found ${found} invoices${bad ? `; ${bad} files could not be read` : ''}. Check the list, then import. You can add the other folder first.`; viewImport();
+  ST.imp.msg = `Read ${files.length} file${files.length === 1 ? '' : 's'} and found ${found} invoices${bad ? `; ${bad} files could not be read (see the Unreadable tab)` : ''}. Check the list, then import. You can add the other folder first.`; viewImport();
 }
 const IMPF = [['all', 'All'], ['ok', 'To import'], ['addbook', 'Add to other tab'], ['dup', 'Duplicates'], ['indb', 'Already in the system'], ['warn', 'Need a look'], ['template', 'No customer / lines'], ['unread', 'Unreadable']];
 function drawImport() {
@@ -479,7 +490,7 @@ async function runImport() {
   const ops = []; invs.forEach(v => ops.push(['inv', v])); adds.forEach(r => ops.push(['add', r])); custs.forEach((c, k) => ops.push(['cust', k, c])); adds.forEach(r => { if (!custs.has(r.custKey)) ops.push(['custbook', r.custKey, r.newBooks]); });
   try {
     if ([...used].some(k => ST.imp.newCos.has(k))) await F.setDoc(D('meta', 'settings'), clean(S));
-    for (let i = 0; i < ops.length; i += 300) { const b = F.writeBatch(ST.db); for (const op of ops.slice(i, i + 300)) { if (op[0] === 'add') { b.set(D('invoices', op[1].existing), { books: op[1].newBooks, updatedAt: now }, { merge: true }); } else if (op[0] === 'custbook') { const prev = ST.customers.get(op[1]); if (op[1]) b.set(D('customers', op[1]), { books: [...new Set([...(prev && prev.books || []), ...op[2]])] }, { merge: true }); } else if (op[0] === 'inv') { const v = op[1]; b.set(D('invoices', v.id), payloadOf({ ...v, createdBy: ST.user.uid, createdByName: 'Imported', createdAt: now, updatedAt: now, issuedAt: v.date || now })); } else { const [, k, c] = op; const prev = ST.customers.get(k); const o = custFromInv(c.inv, prev, c.n); o.key = k; o.name = prev && prev.name ? prev.name : c.name; o.aliases = [...new Set([...(prev && prev.aliases || []), ...c.aliases])].filter(x => x && x !== k); o.books = [...new Set([...(prev && prev.books || []), ...c.books])]; b.set(D('customers', k), o, { merge: true }); } } await b.commit(); st.textContent = `Saved ${Math.min(i + 300, ops.length)} of ${ops.length}…`; }
+    for (let i = 0; i < ops.length; i += 200) { const b = F.writeBatch(ST.db); for (const op of ops.slice(i, i + 200)) { if (op[0] === 'add') { b.set(D('invoices', op[1].existing), { books: op[1].newBooks, updatedAt: now }, { merge: true }); } else if (op[0] === 'custbook') { const prev = ST.customers.get(op[1]); if (op[1]) b.set(D('customers', op[1]), { books: [...new Set([...(prev && prev.books || []), ...op[2]])] }, { merge: true }); } else if (op[0] === 'inv') { const v = op[1]; b.set(D('invoices', v.id), payloadOf({ ...v, createdBy: ST.user.uid, createdByName: 'Imported', createdAt: now, updatedAt: now, issuedAt: v.date || now })); } else { const [, k, c] = op; const prev = ST.customers.get(k); const o = custFromInv(c.inv, prev, c.n); o.key = k; o.name = prev && prev.name ? prev.name : c.name; o.aliases = [...new Set([...(prev && prev.aliases || []), ...c.aliases])].filter(x => x && x !== k); o.books = [...new Set([...(prev && prev.books || []), ...c.books])]; b.set(D('customers', k), o, { merge: true }); } } await b.commit(); st.textContent = `Saving ${Math.min(i + 200, ops.length)} of ${ops.length}… keep this page open`; }
     toast(`Imported ${invs.length} invoices for ${custs.size} customers${adds.length ? `; ${adds.length} added to the other tab` : ''}`); ST.imp = null; ST.f = { q: '', co: '', status: 'imported', by: '', from: '', to: '' }; ST.book = 'all'; location.hash = '#/invoices';
   } catch (e) { toast('Import stopped: ' + errMsg(e), true); btn.disabled = false; }
 }

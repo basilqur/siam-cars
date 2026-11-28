@@ -30,7 +30,7 @@
 
   /* ---------- turning files into grids ---------- */
   function gridsFromWorkbook(XLSX, data) {
-    const wb = XLSX.read(data, { type: 'array', cellDates: false, cellFormula: true, cellStyles: false, cellNF: true });
+    const wb = XLSX.read(data, { type: 'array', cellDates: false, cellFormula: true, cellStyles: false, cellNF: true, cellHTML: false, bookVBA: false, sheetStubs: false, sheetRows: 3000 });
     return wb.SheetNames.map(name => {
       const ws = wb.Sheets[name]; const rows = [];
       if (ws['!ref']) { const R = XLSX.utils.decode_range(ws['!ref']); const maxR = Math.min(R.e.r, R.s.r + 3000), maxC = Math.min(R.e.c, 40);
@@ -45,7 +45,8 @@
     });
   }
   async function gridsFromPdf(pdfjsLib, data) {
-    const doc = await pdfjsLib.getDocument({ data, isEvalSupported: false }).promise; const rows = [];
+    const task = pdfjsLib.getDocument({ data, isEvalSupported: false, disableFontFace: true, useSystemFonts: false, stopAtErrors: false }); const doc = await task.promise; const rows = [];
+    try {
     for (let p = 1; p <= doc.numPages; p++) {
       const page = await doc.getPage(p); const tc = await page.getTextContent();
       const items = tc.items.filter(i => N(i.str)).map(i => ({ x: i.transform[4], y: i.transform[5], w: i.width || 0, s: i.str, h: Math.abs(i.transform[3]) || 8 }));
@@ -58,8 +59,10 @@
         for (const it of l.items) { if (cur && it.x - (cur.x2) < Math.max(3.2, it.h * 0.45)) { cur.s += (it.x - cur.x2 > 0.6 ? ' ' : '') + it.s; cur.x2 = it.x + it.w; } else { cur = { x: it.x, x2: it.x + it.w, s: it.s }; cells.push(cur); } }
         rows.push(cells.map(c => cell(c.x, c.s)).filter(c => c.t));
       }
-      rows.push([]);
+      rows.push([]); page.cleanup();
+      if (p >= 12) break; // invoices are short; ignore long attachments
     }
+    } finally { try { await doc.destroy(); } catch (e) { } try { await task.destroy(); } catch (e) { } }
     return [{ sheet: 'PDF', rows, tol: 28 }];
   }
 
