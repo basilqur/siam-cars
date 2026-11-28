@@ -1,0 +1,8 @@
+{
+  "projects": {
+    "default": "siam-cars",
+    "siam-cars": "siam-cars"
+  },
+  "targets": {},
+  "etags": {}
+}

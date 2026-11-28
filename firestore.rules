@@ -1,0 +1,57 @@
+rules_version = '2';
+// SIAM Cars — who can read and write what.
+// admin: everything. staff: their own invoices (edit while draft), customers, counters.
+// Anyone (no login): read a single verify record by its code, and the public company names.
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function signedIn() { return request.auth != null; }
+    function prof() { return get(/databases/$(db)/documents/users/$(request.auth.uid)).data; }
+    function active() { return signedIn() && exists(/databases/$(db)/documents/users/$(request.auth.uid)) && prof().active == true; }
+    function admin() { return active() && prof().role == 'admin'; }
+    function ownerSet() { return exists(/databases/$(db)/documents/meta/owner); }
+
+    // First start: the first person to sign up claims the owner slot and becomes admin, once only.
+    match /meta/owner {
+      allow get: if true;
+      allow create: if signedIn() && !ownerSet() && request.resource.data.uid == request.auth.uid;
+      allow update, delete: if false;
+    }
+    match /meta/public { allow get: if true; allow write: if admin(); }
+    match /meta/secret { allow read: if active(); allow write: if admin(); }
+    match /meta/settings { allow read: if active(); allow write: if admin(); }
+
+    match /users/{uid} {
+      allow get: if signedIn() && (request.auth.uid == uid || admin());
+      allow list: if admin();
+      allow create: if admin()
+        || (signedIn() && request.auth.uid == uid && !ownerSet()
+            && existsAfter(/databases/$(db)/documents/meta/owner)
+            && getAfter(/databases/$(db)/documents/meta/owner).data.uid == uid
+            && request.resource.data.role == 'admin' && request.resource.data.active == true);
+      allow update: if admin() && !(request.auth.uid == uid && (request.resource.data.role != 'admin' || request.resource.data.active != true));
+      allow delete: if admin() && request.auth.uid != uid;
+    }
+
+    match /invoices/{id} {
+      allow read: if admin() || (active() && resource.data.createdBy == request.auth.uid);
+      allow create: if admin()
+        || (active() && request.resource.data.createdBy == request.auth.uid && request.resource.data.status in ['draft', 'issued']);
+      allow update: if admin()
+        || (active() && resource.data.createdBy == request.auth.uid && resource.data.status == 'draft'
+            && request.resource.data.createdBy == request.auth.uid && request.resource.data.status in ['draft', 'issued']);
+      allow delete: if admin() || (active() && resource.data.createdBy == request.auth.uid && resource.data.status == 'draft');
+    }
+
+    // Public QR check: anyone can fetch one record by its code, nobody can list them.
+    match /verify/{code} {
+      allow get: if true;
+      allow list: if false;
+      allow create: if active() && request.resource.data.by == request.auth.uid && request.resource.data.status == 'issued';
+      allow update, delete: if admin();
+    }
+
+    match /customers/{key} { allow read, create, update: if active(); allow delete: if admin(); }
+    match /counters/{id} { allow read, write: if active(); }
+    match /assets/{id} { allow read: if active(); allow write: if admin(); }
+  }
+}
