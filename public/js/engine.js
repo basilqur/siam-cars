@@ -130,6 +130,19 @@ export function totals(inv) { let goods = 0, chg = 0, disc = 0; for (const it of
 export const vinsOf = inv => (inv.items || []).filter(i => i.kind === 'vehicle').flatMap(i => String(i.vin || '').toUpperCase().split(/[\s,;]+/)).filter(Boolean);
 export const normName = s => String(s || '').toUpperCase().replace(/\s+/g, ' ').trim().slice(0, 40);
 export const custKey = s => String(s || '').toUpperCase().replace(/[^A-Z0-9฀-๿؀-ۿ]+/g, '').slice(0, 80) || '';
+export function unitsOf(it) {
+  if (Array.isArray(it.units) && it.units.some(u => u.vin || u.eng)) return it.units.filter(u => u.vin || u.eng || u.color);
+  const v = String(it.vin || '').toUpperCase().split(/[\s,;]+/).filter(Boolean), e = String(it.engineNo || '').toUpperCase().split(/[\s,;]+/).filter(Boolean);
+  return Array.from({ length: Math.max(v.length, e.length) }, (_, i) => ({ vin: v[i] || '', eng: e[i] || '', color: '' }));
+}
+export function parseUnits(text) {
+  return String(text || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean).map(l => {
+    let p = l.split(/\t|,|;|\s{2,}|\s\|\s/).map(x => x.trim()).filter(Boolean);
+    if (p.length === 1) { const sp = l.split(/\s+/); if (sp.length >= 2 && /^[A-Z0-9-]{8,}$/i.test(sp[0]) && /^[A-Z0-9-]{4,}$/i.test(sp[1])) p = [sp[0], sp[1], sp.slice(2).join(' ')]; }
+    return { vin: (p[0] || '').toUpperCase(), eng: (p[1] || '').toUpperCase(), color: p.slice(2).join(' ') };
+  });
+}
+export const unitsText = it => unitsOf(it).map(u => { const a = [u.vin, u.eng, u.color]; while (a.length && !a[a.length - 1]) a.pop(); return a.join('\t'); }).join('\n');
 export const vTitle = v => [v.make, v.model, v.variant].filter(Boolean).join(' ') || 'Vehicle';
 const itemDesc = it => it.kind === 'vehicle' ? [vTitle(it), it.year, it.vin].join(' ') : (it.desc || '');
 export const placeOf = (inv, co) => ['EXW', 'FOB'].includes(inv.incoterm) ? (inv.ship.pol || (co && co.fob) || '') : (inv.ship.pod || inv.ship.dest || '');
@@ -173,7 +186,7 @@ export function secOf(inv) {
   if (issued) return { ok: true, code: inv.code, raw: unhex(inv.seal || ''), fp: inv.fp || fpOf(inv), qr: verifyLink(String(inv.code).replace(/-/g, '')) };
   return { ok: false, raw: null, fp: fpOf(inv), qr: null, imported: inv.status === 'imported' };
 }
-function ctxOf(inv) { const S = CFG.settings; let co = S.co[inv.co] || S.co[coKeys(S)[0]]; if (inv.status === 'imported' && inv.issuerName && normName(inv.issuerName) !== normName(co.legal)) co = { ...co, legal: inv.issuerName }; const T = totals(inv), sec = secOf(inv), doc = DOCS[inv.type] || DOCS.PI; const banks = [inv.bankId, inv.bankId2].filter((x, i, a) => x && a.indexOf(x) === i).map(id => co.banks.find(b => b.id === id)).filter(Boolean); const hs = inv.items.some(i => String(i.hs || '').trim()); return { inv, co, T, sec, doc, banks, hs, cur: inv.currency, place: placeOf(inv, co), S }; }
+function ctxOf(inv) { const S = CFG.settings; let co = S.co[inv.co] || S.co[coKeys(S)[0]]; if (inv.status === 'imported' && inv.issuerName && normName(inv.issuerName) !== normName(co.legal)) co = { ...co, legal: inv.issuerName }; const T = totals(inv), sec = secOf(inv), doc = DOCS[inv.type] || DOCS.PI; const banks = inv.status === 'imported' && Array.isArray(inv.oldBanks) && inv.oldBanks.length ? inv.oldBanks.slice(0, 3) : [inv.bankId, inv.bankId2].filter((x, i, a) => x && a.indexOf(x) === i).map(id => (co.banks || []).find(b => b.id === id)).filter(Boolean); const hs = inv.items.some(i => String(i.hs || '').trim()); return { inv, co, T, sec, doc, banks, hs, cur: inv.currency, place: placeOf(inv, co), S }; }
 const logoHTML = (c, cls = 'lgi') => { const src = CFG.asset(c.co.logo); return src ? `<img class="${cls}" src="${esc(src)}" alt="">` : `<svg class="${cls} lgsvg" viewBox="0 0 100 100"><use href="#lg-${c.co.key}"/></svg>`; };
 const stLabel = inv => inv.status === 'draft' ? 'DRAFT' : inv.status === 'void' ? 'VOID' : inv.status === 'imported' ? 'ARCHIVE' : inv.status === 'superseded' ? 'SUPERSEDED' : (inv.mark || 'ORIGINAL');
 function microString(c) { const s = `${c.co.legal} • GENUINE DOCUMENT • ${c.inv.no || 'DRAFT'} • ${fdate(c.inv.date)} • `.toUpperCase(); return s.repeat(Math.ceil(2300 / s.length)); }
@@ -220,9 +233,16 @@ function rowHTML(c, o) {
     const isN = v => isFinite(+String(v).replace(/,/g, '')) && String(v).trim() !== '';
     const sp = [['Fuel', it.fuel], ['Body', it.body], ['Engine', it.engine ? (isN(it.engine) ? num(it.engine).toLocaleString('en-US') + ' cc' : it.engine) : ''], ['Transmission', it.trans], ['Battery', it.battery], ['Colour', it.color], ['Mileage', it.mileage !== '' && it.mileage != null ? (isN(it.mileage) ? num(it.mileage).toLocaleString('en-US') + ' km' : it.mileage) : '']];
     for (const ln of String(it.extra || '').split('\n')) { const m = ln.split(':'); if (ln.trim()) sp.push(m.length > 1 ? [m[0].trim(), m.slice(1).join(':').trim()] : ['', ln.trim()]); }
-    const vins = String(it.vin || '').toUpperCase().split(/[\s,;]+/).filter(Boolean); const engs = String(it.engineNo || '').toUpperCase().split(/[\s,;]+/).filter(Boolean);
-    let ids = ''; if (vins.length) ids += `<div class="${vins.length > 1 ? 'full' : ''}"><i>Chassis / VIN</i><span class="vin">${vins.map(esc).join(', ')}</span></div>`; if (engs.length) ids += `<div class="${engs.length > 1 ? 'full' : ''}"><i>Engine no.</i><span class="vin">${engs.map(esc).join(', ')}</span></div>`;
-    return `<tbody class="r"><tr class="veh"><td class="no">${o.no}</td><td class="d"><div class="vt">${esc(vTitle(it))}</div>${sub ? `<div class="vs">${esc(sub)}</div>` : ''}<div class="spec">${sp.filter(s => String(s[1] || '').trim()).map(s => `<div><i>${esc(s[0]) || '&nbsp;'}</i>${esc(s[1])}</div>`).join('')}${ids}</div></td>${hs}<td class="n">${esc(num(it.qty))}</td><td class="n">${fmt(it.price, cur)}</td><td class="n b">${fmt(amt, cur)}</td></tr></tbody>`;
+    const units = unitsOf(it); const multi = units.length > 1; let ids = '';
+    if (!multi && units.length) { const u = units[0]; if (u.vin) ids += `<div><i>Chassis / VIN</i><span class="vin">${esc(u.vin)}</span></div>`; if (u.eng) ids += `<div><i>Engine no.</i><span class="vin">${esc(u.eng)}</span></div>`; }
+    const parts = []; let ulist = '';
+    if (multi) {
+      const hasEng = units.some(u => u.eng), hasCol = units.some(u => u.color); const two = !hasCol; const first = two ? 16 : 12, next = two ? 40 : 30;
+      const block = (arr, start, cont) => `<div class="units ${two ? 'two' : ''}"><div class="uh">${cont ? esc(vTitle(it)) + ' · units continued' : `${units.length} units · Chassis / VIN${hasEng ? ' · Engine no.' : ''}${hasCol ? ' · Colour' : ''}`}</div><ol start="${start}">${arr.map(u => `<li><span class="vin">${esc(u.vin || '—')}</span>${hasEng ? `<span class="ue">${esc(u.eng || '—')}</span>` : ''}${hasCol ? `<span class="uc">${esc(u.color)}</span>` : ''}</li>`).join('')}</ol></div>`;
+      ulist = block(units.slice(0, first), 1, false);
+      for (let i = first; i < units.length; i += next) parts.push(`<tbody class="r cont"><tr class="veh"><td class="no"></td><td class="d">${block(units.slice(i, i + next), i + 1, true)}</td>${hs ? '<td></td>' : ''}<td></td><td></td><td></td></tr></tbody>`);
+    }
+    return [`<tbody class="r"><tr class="veh"><td class="no">${o.no}</td><td class="d"><div class="vt">${esc(vTitle(it))}</div>${sub ? `<div class="vs">${esc(sub)}</div>` : ''}<div class="spec">${sp.filter(s => String(s[1] || '').trim()).map(s => `<div><i>${esc(s[0]) || '&nbsp;'}</i>${esc(s[1])}</div>`).join('')}${ids}</div>${ulist}</td>${hs}<td class="n">${esc(num(it.qty))}</td><td class="n">${fmt(it.price, cur)}</td><td class="n b">${fmt(amt, cur)}</td></tr></tbody>`, ...parts];
   }
   if (it.kind === 'acc') return `<tbody class="r"><tr class="acc"><td class="no">${o.no}</td><td class="d"><span class="tag">Accessory</span>${esc(it.desc || 'Accessory')}${it.pn ? ` <span class="pn">${esc(it.pn)}</span>` : ''}</td>${hs}<td class="n">${esc(num(it.qty))}</td><td class="n">${fmt(it.price, cur)}</td><td class="n b">${fmt(amt, cur)}</td></tr></tbody>`;
   if (it.kind === 'disc') return `<tbody class="r"><tr class="disc"><td class="no">${o.no}</td><td class="d">${esc(it.desc || 'Discount')}</td>${hs}<td class="n"></td><td class="n"></td><td class="n b">− ${fmt(Math.abs(num(it.price)), cur)}</td></tr></tbody>`;
@@ -269,9 +289,10 @@ export async function renderInto(host, inv, scale = 1) {
   mk(true);
   const rows = ordered(inv);
   if (rows.length) { let running = 0; pg.flow.insertAdjacentHTML('beforeend', tableHTML(c, null)); let tbl = pg.flow.lastElementChild;
-    for (const o of rows) { const html = rowHTML(c, o); const tf = tbl.querySelector('tfoot'); tf.insertAdjacentHTML('beforebegin', html); const tb = tf.previousElementSibling;
-      if (over() && tb !== tbl.querySelector('tbody.r')) { tb.remove(); tbl.querySelector('.cfv').textContent = fmt(running, c.cur); mk(false); pg.flow.insertAdjacentHTML('beforeend', tableHTML(c, running)); tbl = pg.flow.lastElementChild; tbl.querySelector('tfoot').insertAdjacentHTML('beforebegin', html); }
-      running += lineAmt(o.it); }
+    for (const o of rows) { const parts = rowHTML(c, o); const list = Array.isArray(parts) ? parts : [parts];
+      list.forEach((html, pi) => { const tf = tbl.querySelector('tfoot'); tf.insertAdjacentHTML('beforebegin', html); const tb = tf.previousElementSibling;
+        if (over() && tb !== tbl.querySelector('tbody.r')) { tb.remove(); tbl.querySelector('.cfv').textContent = fmt(running, c.cur); mk(false); pg.flow.insertAdjacentHTML('beforeend', tableHTML(c, running)); tbl = pg.flow.lastElementChild; tbl.querySelector('tfoot').insertAdjacentHTML('beforebegin', html); }
+        if (pi === 0) running += lineAmt(o.it); }); }
     tbl.querySelector('tfoot').remove(); }
   const place = html => { pg.flow.insertAdjacentHTML('beforeend', html); const el = pg.flow.lastElementChild; if (over() && pg.flow.children.length > 1) { el.remove(); mk(false); pg.flow.insertAdjacentHTML('beforeend', html); } };
   place(summaryHTML(c)); bankVerHTML(c).forEach(place);

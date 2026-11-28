@@ -396,3 +396,25 @@ ul.alist small{color:var(--mut)}
 .booktabs button b{display:inline-block;min-width:22px;padding:0 6px;margin-left:4px;border-radius:10px;background:#e2ded6;color:var(--ink);font-size:12px;line-height:20px}
 .booktabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--gold)}
 .booktabs button[aria-selected=true] b{background:#121417;color:#fff}
+
+.units{margin-top:2mm;border-top:.2mm dashed #d6d1c6;padding-top:1.4mm}
+.cont .units{margin-top:0;border-top:0;padding-top:0}
+.units .uh{font-size:6.1pt;color:#7a7e86;text-transform:uppercase;letter-spacing:.05em;margin-bottom:.8mm}
+.units ol{margin:0;padding-left:6mm;font-size:7.2pt;color:#25282e}
+.units.two ol{column-count:2;column-gap:7mm}
+.units li{break-inside:avoid;padding:.25mm 0}
+.units li::marker{color:#9a9ea6;font-size:6.5pt}
+.units .vin{font-family:"JetBrains Mono",monospace;font-weight:500;letter-spacing:.02em}
+.units .ue{font-family:"JetBrains Mono",monospace;color:#4b4f57;margin-left:2.5mm;font-size:6.9pt}
+.units .uc{color:#5f636b;margin-left:2.5mm;font-size:6.9pt}
+.ucount{font-style:normal;margin-left:6px;padding:1px 7px;border-radius:10px;background:#f0ede7;font-size:11.5px}
+.ucount.okc{background:#e7f5ed}.ucount.due{background:#fbeceb}
+
+.vinlist{display:flex;flex-direction:column;font-size:12.5px;color:var(--mut);max-height:150px;overflow:auto;margin-top:4px}
+.vlist .vin{line-height:1.5}
+
+.chipbtn{border:1px solid var(--ln);background:#fff;border-radius:16px;padding:2px 10px;font-size:12.5px;cursor:pointer;color:var(--ink)}
+.chipbtn b{color:var(--mut)}
+.vincell div{white-space:nowrap;font-size:12.5px;line-height:1.5}
+.vincell small{color:var(--mut)}
+a.stg{font-size:12px;color:var(--ink);text-decoration:underline;text-decoration-color:var(--gold)}

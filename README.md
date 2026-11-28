@@ -154,3 +154,10 @@ git add .
 git commit -m "Deals, enquiries, stock, import v2"
 git push
 ```
+
+### Version 2.3
+- **Many units of one vehicle:** set the quantity above 1 and the VIN box becomes a units box. Paste VIN, engine no. and colour columns from Excel, one unit per line. The invoice prints a numbered two-column list, which carries on to the next page when it is long. A counter shows "7 of 12 VINs", and issuing warns if they don't match.
+- **Vehicles:** every car and accessory on every invoice, with chassis numbers. Search a VIN to find where it was sold. Download as CSV, one row per unit.
+- **Bank accounts (admin):** every account printed on old and new invoices, how often each was used, and whether it is in Settings. Accounts found only on old invoices can be added to a company with one click.
+- **Deals** has left the menu. The deal stage and balance now show in the Invoices list, which has a stage filter. Payments, documents and suppliers open from the stage link or the invoice's **Deal & payments** button.
+- **Import → "Refresh invoices already imported"** re-reads old files to add details such as bank accounts to invoices imported earlier.

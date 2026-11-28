@@ -26,7 +26,7 @@
     if ((m = S2.match(/^([A-Z]{3})[A-Z]*\s+(\d{1,2}),?\s+(\d{4})/)) && MON[m[1]]) return m[3] + '-' + pad(MON[m[1]]) + '-' + pad(m[2]);
     return '';
   }
-  const cell = (x, v) => { const isD = v instanceof Date; const t = isD ? '' : N(v); return { x, t, n: isD ? null : toNum(v), d: isD ? v : null }; };
+  const cell = (x, v) => { const isD = v instanceof Date; const t = isD ? '' : N(v); return { x, t, raw: isD ? '' : String(v ?? '').replace(/\u00a0/g, ' ').trim(), n: isD ? null : toNum(v), d: isD ? v : null }; };
 
   /* ---------- turning files into grids ---------- */
   function gridsFromWorkbook(XLSX, data) {
@@ -250,6 +250,23 @@
     let issuer = hdrTexts.find(t => COMPANY_RE.test(t) && !/@|WHATSAPP|FACEBOOK|TEL|PHONE|OFFICE|MOO|SOI|ROAD|STREET|P\.?O\.?\s*BOX/i.test(t) && t.length < 90) || '';
     if (!issuer && F.by && COMPANY_RE.test(txt('by'))) issuer = txt('by');
     const headerText = [...hdrTexts, txt('by')].join(' | ');
+    // bank accounts printed under the totals
+    const banks = []; let cur = null; const BL = [['bank', /^(BANK NAME|NAME OF BANK|BANK)$/], ['branch', /^(BRANCH|BANK BRANCH)$/], ['name', /^(ACCOUNT NAME|ACC NAME|A\/C NAME|BENEFICIARY|BENEFICIARY NAME)$/], ['type', /^(ACCOUNT TYPE|A\/C TYPE|TYPE)$/], ['acc', /^(ACCOUNT NO|ACCOUNT NUMBER|ACC NO|A\/C NO|ACCOUNT #|ACCOUNT)$/], ['iban', /^(IBAN|IBAN NO)$/], ['swift', /^(BANK SWIFT CODE|SWIFT CODE|SWIFT|SWIFT \/ BIC|BIC|SWIFT\/BIC)$/], ['addr', /^(ADDRESS|BANK ADDRESS)$/], ['extra', /^(CUSTOMER ID|ROUTING NO|SORT CODE)$/]];
+    const bankKey = t => { const l = LBL(t); for (const [k, re] of BL) if (re.test(l)) return k; return null; };
+    let pendingLabel = '';
+    for (let r = Math.max(stop, start); r < rows.length; r++) {
+      const row = rows[r]; if (!row.length) continue; const t0 = N(row[0].t || (row[0].n != null ? String(row[0].n) : '')); const r0 = row[0].raw || t0;
+      if (/ACCOUNT FOR|TRANSFERS?$|^(USD|AED|THB|EUR) ACCOUNT/i.test(t0) && row.length === 1) { pendingLabel = titleCase(t0); if (cur && (cur.acc || cur.iban)) { banks.push(cur); cur = null; } continue; }
+      let k = null, v = '';
+      const m = r0.match(/^([A-Za-z][A-Za-z .\/#()]{1,28}?)\s*(?::|\.\s{2,}|\s{2,}|\t)\s*[.:]?\s*(.+)$/);
+      if (m && bankKey(m[1])) { k = bankKey(m[1]); v = m[2]; } else if (bankKey(t0) && row[1]) { k = bankKey(t0); v = row[1].t || (row[1].n != null ? String(Math.round(row[1].n)) : ''); }
+      if (!k) continue; v = N(String(v).replace(/^[.:\s]+/, '')); if (!v || NA(v)) continue;
+      if (k === 'addr' && !cur) continue;
+      if (k === 'bank' && cur && cur.bank) { if (cur.acc || cur.iban) banks.push(cur); cur = null; }
+      if (!cur) { cur = { label: pendingLabel, bank: '', branch: '', name: '', type: '', acc: '', iban: '', swift: '', addr: '', extra: '' }; pendingLabel = ''; }
+      if (k === 'extra') cur.extra = N((cur.extra ? cur.extra + ' · ' : '') + N(t0.split(/\s{2,}|:/)[0]) + ': ' + v); else if (!cur[k]) cur[k] = k === 'iban' || k === 'swift' ? v.replace(/\s+/g, '').toUpperCase() : v;
+    }
+    if (cur && (cur.acc || cur.iban)) banks.push(cur);
     const inv = {
       co, type, no: N(no), date, currency, incoterm, mark: 'ORIGINAL',
       preparedBy: clean(txt('by')), branch: clean(txt('sales')), ref: clean(txt('ref')), fxRate: fx, fxCur: fx ? 'THB' : '',
@@ -257,7 +274,7 @@
       cons: sameShip ? { same: true, name: '', addr: '', phone: '' } : { same: false, name: sh.name, addr: [sh.company, ...sh.addr].filter(Boolean).join('\n'), phone: sh.phone },
       notify: { on: false, text: '' },
       ship: { pol: titleCase(clean(txt('pol'))), dest: titleCase(dest), pod: titleCase(pod), by: clean(txt('shipBy')), freight: /PREPAID/i.test(txt('freight')) ? 'Prepaid' : /COLLECT/i.test(txt('freight')) ? 'Collect' : '', vessel: '', etd: '', transit: clean(txt('transit')), bl: '', pay: clean(txt('pay')) },
-      items: out, vatRate: 0, advance: '', terms: clean(txt('terms')), remarks: title ? 'Old reference: ' + title : '', notes: {}, stamp: true, buyerSign: false,
+      oldBanks: banks, items: out, vatRate: 0, advance: '', terms: clean(txt('terms')), remarks: title ? 'Old reference: ' + title : '', notes: {}, stamp: true, buyerSign: false,
       importTotal: grand,
     };
     if (inv.ship.transit && /^\d+(\s*-\s*\d+)?$/.test(inv.ship.transit)) inv.ship.transit += ' days';
