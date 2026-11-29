@@ -209,3 +209,14 @@ git push
   - If the buyer has a phone number, there's a one-tap **WhatsApp to +…** button.
 - **invoice.siamintl.ae** runs through a Cloudflare Worker, like erp.siamintl.ae. The code is in `cloudflare/worker.js`.
 - **Rules changed**: run `firebase deploy --only firestore:rules` (and push for hosting).
+
+### Version 2.7.1
+- The invoice form opens with only **Document** expanded. Each **Next** closes the current section and opens the next one.
+
+### Version 2.7.2
+- **Prepared by** fills in automatically with the name of whoever is signed in, on every new invoice, duplicate and invoice made from an enquiry. It can still be changed by hand.
+
+### Version 2.7.3
+- Staff never see the ALL CUSTOMERS / DUBAI ALL CUSTOMERS / Both tabs or the Book field. Everything they make goes into ALL CUSTOMERS automatically, for both companies.
+- Admins always start on ALL CUSTOMERS when the app opens.
+- **Verify a document** has a Back button: back to where you were, or to the sign-in screen for people who aren't signed in.

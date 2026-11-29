@@ -10,17 +10,18 @@ const { $, $$, esc, num, fmt, fdate, ddmmyyyy, today, clone, getP, setP, uid } =
 
 const ASSET = { roniLogo: 'img/roni-logo.png', roniStamp: 'img/roni-stamp.png', siamStamp: 'img/siam-stamp.png' };
 const LOGIN_DOMAIN = 'users.siamcars.app';
-const ST = { app: null, auth: null, db: null, cfg: null, emu: false, user: null, prof: null, settings: E.defaultSettings(), assets: new Map(), secret: '', secretFp: '', invoices: new Map(), customers: new Map(), users: new Map(), unsub: [], ready: { s: 0, i: 0, c: 0 }, view: '', ed: null, edDirty: false, pendingNew: null, f: { q: '', co: '', status: '', by: '', from: '', to: '' }, cq: '', limit: 300, imp: null, setTab: '', book: (() => { try { return localStorage.getItem('sc.book') || 'main'; } catch (e) { return 'main'; } })(), changed: new Set(), edShow: new Set(), edFrom: '', priv: new Map(), suppliers: new Map(), stock: new Map(), stockCost: new Map(), enq: new Map() };
+const ST = { app: null, auth: null, db: null, cfg: null, emu: false, user: null, prof: null, settings: E.defaultSettings(), assets: new Map(), secret: '', secretFp: '', invoices: new Map(), customers: new Map(), users: new Map(), unsub: [], ready: { s: 0, i: 0, c: 0 }, view: '', ed: null, edDirty: false, pendingNew: null, f: { q: '', co: '', status: '', by: '', from: '', to: '' }, cq: '', limit: 300, imp: null, setTab: '', book: 'main', changed: new Set(), edShow: new Set(), edFrom: '', priv: new Map(), suppliers: new Map(), stock: new Map(), stockCost: new Map(), enq: new Map() };
 const root = () => $('#root');
 const BOOKS = () => ST.settings.books || [{ id: 'main', name: 'ALL CUSTOMERS' }, { id: 'dubai', name: 'DUBAI ALL CUSTOMERS' }];
 const bookName = id => (BOOKS().find(b => b.id === id) || { name: id }).name;
 const booksOf = i => Array.isArray(i.books) && i.books.length ? i.books : [i.book || (ST.settings.co[i.co] || {}).book || 'main'];
-const inBook = (i, b = ST.book) => b === 'all' || booksOf(i).includes(b);
+const inBook = (i, b = ST.book) => !isAdmin() || b === 'all' || booksOf(i).includes(b);
 function custBooks() { const m = new Map(); ST.invoices.forEach(i => { const k = i.customerKey || E.custKey(i.billTo?.name); if (!k) return; if (!m.has(k)) m.set(k, new Set()); booksOf(i).forEach(b => m.get(k).add(b)); }); return m; }
-const custInBook = (c, cb, b = ST.book) => b === 'all' || (c.books || []).includes(b) || (cb.get(c.id) || new Set()).has(b) || (!(c.books || []).length && !cb.has(c.id) && b === (BOOKS()[0] || {}).id);
-function bookTabs(count) { const tabs = [...BOOKS().map(b => [b.id, b.name]), ['all', 'Both']]; return `<div class="booktabs" role="tablist" aria-label="Customer book">${tabs.map(([id, n]) => `<button role="tab" data-book="${esc(id)}" aria-selected="${ST.book === id}">${esc(n)}${count ? ` <b>${count(id)}</b>` : ''}</button>`).join('')}</div>`; }
-document.addEventListener('click', e => { const t = e.target.closest('[data-book]'); if (!t) return; ST.book = t.dataset.book; try { localStorage.setItem('sc.book', ST.book); } catch (er) { } ST.limit = 300; route(); });
+const custInBook = (c, cb, b = ST.book) => !isAdmin() || b === 'all' || (c.books || []).includes(b) || (cb.get(c.id) || new Set()).has(b) || (!(c.books || []).length && !cb.has(c.id) && b === (BOOKS()[0] || {}).id);
+function bookTabs(count) { if (!isAdmin()) return ''; const tabs = [...BOOKS().map(b => [b.id, b.name]), ['all', 'Both']]; return `<div class="booktabs" role="tablist" aria-label="Customer book">${tabs.map(([id, n]) => `<button role="tab" data-book="${esc(id)}" aria-selected="${ST.book === id}">${esc(n)}${count ? ` <b>${count(id)}</b>` : ''}</button>`).join('')}</div>`; }
+document.addEventListener('click', e => { const t = e.target.closest('[data-book]'); if (!t) return; ST.book = t.dataset.book; ST.limit = 300; route(); });
 const isAdmin = () => ST.prof && ST.prof.role === 'admin';
+const myName = () => (ST.prof && (ST.prof.name || ST.prof.username)) || '';
 const realAdmin = () => ST.pv ? true : isAdmin();
 /* ----- Preview as a staff member (admin only, read-only) ----- */
 const PVKEYS = ['invoices', 'customers', 'enq', 'priv', 'suppliers', 'stockCost', 'users'];
@@ -73,8 +74,8 @@ async function boot() {
 const db = () => ST.db;
 const D = (...p) => F.doc(ST.db, ...p);
 async function onAuth(u) {
-  stopListeners(); ST.user = u; ST.prof = null; ST.f = { q: '', co: '', status: '', stage: '', by: '', from: '', to: '' }; ST.cq = ''; ST.ed = null; ST.edDirty = false; ST.imp = null;
-  if (!u) { if (['v', 's'].includes(parseRoute()[0])) return; let owner = false; try { owner = (await F.getDoc(D('meta', 'owner'))).exists(); } catch (e) { console.warn(e); owner = true; } return owner ? viewLogin() : viewSetup(); }
+  stopListeners(); ST.user = u; ST.prof = null; ST.f = { q: '', co: '', status: '', stage: '', by: '', from: '', to: '' }; ST.cq = ''; ST.ed = null; ST.edDirty = false; ST.imp = null; ST.book = 'main';
+  if (!u) { ST.authDone = true; let owner = false; try { owner = (await F.getDoc(D('meta', 'owner'))).exists(); } catch (e) { console.warn(e); owner = true; } ST.noOwner = !owner; if (['v', 's'].includes(parseRoute()[0])) return; return owner ? viewLogin() : viewSetup(); }
   let p = null; try { const s = await F.getDoc(D('users', u.uid)); p = s.exists() ? { ...s.data(), id: u.uid } : null; } catch (e) { console.warn(e); }
   if (!p || !p.active) { if (['v', 's'].includes(parseRoute()[0])) return; root().innerHTML = `<div class="auth"><div class="authcard"><h1>SIAM <i>Invoice Portal</i></h1><p>${p ? 'This login has been switched off.' : 'This login has no access yet.'} Ask the admin to turn it on.</p><button class="btn dark" id="so">Sign out</button></div></div>`; $('#so').onclick = () => F.signOut(ST.auth); return; }
   ST.prof = p; listen(); route();
@@ -127,7 +128,7 @@ function route() {
   if (r0 === 's') return viewShare(R[1] || '');
   if (ST.shareMode) { ST.shareMode = false; applySettings(); }
   if (r0 === 'v') return viewVerify(R[1] || '');
-  if (!ST.prof) return;
+  if (!ST.prof) { if (ST.authDone && !ST.user) ST.noOwner ? viewSetup() : viewLogin(); return; }
   if (!ST.ready.s || !ST.ready.i) { ST.view = 'loading'; shell('invoices', '<div class="empty"><b>Loading…</b>Fetching invoices and settings.</div>'); return; }
   if (ST.view === 'edit' && ST.edDirty) saveDraft();
   const adminOnly = ['import', 'staff', 'settings', 'suppliers', 'banks'];
@@ -211,7 +212,7 @@ function viewInvoice(id) {
   const vo = $('#aVoid'); if (vo) vo.onclick = async () => { if (!await confirmBox(`Void ${esc(inv.no)}? Anyone who checks its QR code will see that it is void. This cannot be undone.`, 'Void invoice', true)) return; try { const b = F.writeBatch(ST.db); b.update(D('invoices', inv.id), { status: 'void', voidedAt: nowIso(), voidedBy: ST.user.uid, updatedAt: nowIso() }); b.update(D('verify', vcode), { status: 'void', voidedAt: nowIso() }); await b.commit(); toast(inv.no + ' is void'); } catch (e) { toast(errMsg(e), true); } };
   const de = $('#aDel'); if (de) de.onclick = async () => { if (!await confirmBox(`Delete ${inv.status === 'imported' ? 'imported invoice ' + esc(inv.no) : 'this draft'}? This cannot be undone.`, 'Delete', true)) return; try { await F.deleteDoc(D('invoices', inv.id)); toast('Deleted'); location.hash = '#/invoices'; } catch (e) { toast(errMsg(e), true); } };
 }
-function dupOf(inv) { const n = E.fixInv(clone(inv), ST.settings); ['books', 'no', 'code', 'seal', 'fp', 'issuedAt', 'issuedBy', 'issuedByName', 'createdBy', 'createdByName', 'createdAt', 'updatedAt', 'importFile', 'importSheet', 'source', 'prevCodes', 'voidedAt', 'voidedBy', 'total', 'vinList', 'importTotal', '_s'].forEach(k => delete n[k]); n.id = uid(); n.status = 'draft'; n.date = today(); n.book = booksOf(inv)[0]; n.bookSet = true; n.items.forEach(i => { const old = i.id; i.id = uid(); n.items.forEach(a => { if (a.parent === old) a._np = i.id; }); }); n.items.forEach(a => { if (a._np) { a.parent = a._np; delete a._np; } }); if (n.remarks && /^Old reference:/.test(n.remarks)) n.remarks = ''; return n; }
+function dupOf(inv) { const n = E.fixInv(clone(inv), ST.settings); ['books', 'no', 'code', 'seal', 'fp', 'issuedAt', 'issuedBy', 'issuedByName', 'createdBy', 'createdByName', 'createdAt', 'updatedAt', 'importFile', 'importSheet', 'source', 'prevCodes', 'voidedAt', 'voidedBy', 'total', 'vinList', 'importTotal', '_s'].forEach(k => delete n[k]); n.id = uid(); n.status = 'draft'; n.date = today(); n.preparedBy = myName() || n.preparedBy; n.book = booksOf(inv)[0]; n.bookSet = true; n.items.forEach(i => { const old = i.id; i.id = uid(); n.items.forEach(a => { if (a.parent === old) a._np = i.id; }); }); n.items.forEach(a => { if (a._np) { a.parent = a._np; delete a._np; } }); if (n.remarks && /^Old reference:/.test(n.remarks)) n.remarks = ''; return n; }
 async function printInv(inv) { const pr = $('#printroot'); await E.renderInto(pr, inv, 1); document.body.classList.add('printing'); const t = document.title; document.title = `${inv.no || 'DRAFT'} ${inv.billTo.name || ''}`.trim().replace(/[\\/:*?"<>|]+/g, '-'); const done = () => { document.body.classList.remove('printing'); pr.innerHTML = ''; document.title = t; window.removeEventListener('afterprint', done); }; window.addEventListener('afterprint', done); setTimeout(() => window.print(), 80); }
 
 /* ---------- editor ---------- */
@@ -274,7 +275,7 @@ function itemCard(o) {
 }
 function viewEditor(id, custKeyArg) {
   if (id) { const src = ST.invoices.get(id); if (!src) { shell('invoices', '<div class="empty"><b>Invoice not found</b><a href="#/invoices">Back to invoices</a></div>'); return; } if (src.status !== 'draft' || (!isAdmin() && src.createdBy !== ST.user.uid)) { location.hash = '#/inv/' + id; return; } if (!ST.ed || ST.ed.id !== id) { ST.ed = E.fixInv(clone(src), ST.settings); ST.edDirty = false; } }
-  else { if (ST.pendingNew) { ST.ed = ST.pendingNew; ST.pendingNew = null; ST.edDirty = true; } else if (!ST.ed || ST.ed.createdAt || ST.view !== 'edit' || custKeyArg) { ST.ed = E.blankInv(ST.settings, localStorage.getItem('sc.co') || E.coKeys(ST.settings)[0], 'PI'); if (ST.book !== 'all') { ST.ed.book = ST.book; ST.ed.bookSet = true; } ST.edDirty = false; if (custKeyArg && ST.customers.get(custKeyArg)) fillFromCustomer(ST.customers.get(custKeyArg), false, true); } }
+  else { if (ST.pendingNew) { ST.ed = ST.pendingNew; ST.pendingNew = null; ST.edDirty = true; } else if (!ST.ed || ST.ed.createdAt || ST.view !== 'edit' || custKeyArg) { ST.ed = E.blankInv(ST.settings, localStorage.getItem('sc.co') || E.coKeys(ST.settings)[0], 'PI'); ST.ed.preparedBy = myName() || ST.ed.preparedBy; if (ST.book !== 'all') { ST.ed.book = ST.book; ST.ed.bookSet = true; } ST.edDirty = false; if (custKeyArg && ST.customers.get(custKeyArg)) fillFromCustomer(ST.customers.get(custKeyArg), false, true); } }
   if (ST.ed && ST.settings.co[ST.ed.co] && ST.settings.co[ST.ed.co].archiveOnly) ST.ed.co = E.liveCoKeys(ST.settings)[0];
   if (ST.view !== 'edit') { ST.edFrom = ST.prevHash || ''; ST.edShow = new Set(); }
   ST.view = 'edit';
@@ -302,7 +303,7 @@ function docSec(inv, co, doc, a) {
   r.add('mark', 'Mark as COPY', inv.mark === 'COPY', fld('Copy mark', 'mark', { sel: ['ORIGINAL', 'COPY'] }));
   return `<div class="grid">${fld('Document type', 'type', { sel: Object.entries(E.DOCS).map(([k, v]) => [k, v.t]) })}${fld('Date', 'date', { type: 'date' })}
     ${fld('Currency', 'currency', { sel: Object.keys(E.CUR) })}${fld('Incoterm', 'incoterm', { sel: E.INCO })}
-    ${fld('Bank account', 'bankId', { sel: bankOpts })}${fld('Book', 'book', { sel: BOOKS().map(b => [b.id, b.name]) })}
+    ${fld('Bank account', 'bankId', { sel: bankOpts, cls: isAdmin() ? '' : 'w2' })}${isAdmin() ? fld('Book', 'book', { sel: BOOKS().map(b => [b.id, b.name]) }) : ''}
     ${doc.valid ? fld('Valid for (days)', 'validDays', { type: 'number' }) : ''}${fld('Prepared by', 'preparedBy', { cls: doc.valid ? '' : 'w2' })}
     ${r.html()}</div>${nextBtn('doc')}`;
 }
@@ -343,7 +344,7 @@ function paySec(inv, doc) {
 function renderEditor() {
   initCombos();
   const inv = ST.ed, S = ST.settings, co = S.co[inv.co], ed = $('#editor'); if (!ed) return; const ae = document.activeElement; const fsel = ae && ae.dataset && (ae.dataset.i ? `[data-i="${ae.dataset.i}"][data-f="${ae.dataset.f}"]` : ae.dataset.b ? `[data-b="${ae.dataset.b}"]` : null); const keep = ed.closest('.main') ? window.scrollY : 0;
-  const open = new Set($$('details.sec', ed).filter(d => d.open).map(d => d.dataset.s)); const isOpen = k => open.size ? open.has(k) : ['doc', 'bill', 'ship', 'items', 'pay'].includes(k);
+  const open = new Set($$('details.sec', ed).filter(d => d.open).map(d => d.dataset.s)); const isOpen = k => ed.querySelector('details.sec') ? open.has(k) : k === 'doc';
   const sec = (k, t, sub, body) => `<details class="sec" data-s="${k}" ${isOpen(k) ? 'open' : ''}><summary>${t}${sub ? ` <small>${sub}</small>` : ''}</summary>${body}</details>`;
   const T = E.totals(inv); const doc = E.DOCS[inv.type] || E.DOCS.PI; const a = isAdmin();
   const cm = findCust(inv.billTo.name);
@@ -379,7 +380,7 @@ function onEdChange(e) { const t = e.target;
 function onEdClick(e) {
   const af = e.target.closest('[data-addf]'); if (af) { const k = af.dataset.addf; ST.edShow.add(k); renderEditor(); focusAdded(k); return; }
   const nx = e.target.closest('[data-next]'); if (nx) { const cur = nx.closest('details.sec'); if (cur) cur.open = false; const k = nx.dataset.next; if (k === 'done') { if (window.matchMedia('(max-width: 1100px)').matches) { $('#ePrev').click(); return; } const p = $('#prevHost'); (p || cur).scrollIntoView({ behavior: 'smooth', block: 'start' }); const ib = $('#eIssue'); if (ib) { ib.classList.add('pulse'); setTimeout(() => ib.classList.remove('pulse'), 1600); } return; } const d = $(`details.sec[data-s="${k}"]`); if (d) { d.open = true; const bar = $('.edbar'); const y = d.getBoundingClientRect().top + window.scrollY - ((bar && bar.offsetHeight) || 0) - 70; window.scrollTo({ top: Math.max(0, y), behavior: 'smooth' }); const f = $('input:not([disabled]),select,textarea', d); if (f && !f.matches('[data-combo]')) setTimeout(() => f.focus({ preventScroll: true }), 350); } return; }
-  const seg = e.target.closest('[data-co]'); if (seg) { const k = seg.dataset.co; if (k === ST.ed.co) return; const c = ST.settings.co[k]; const old = ST.settings.co[ST.ed.co]; ST.ed.co = k; ST.ed.bankId = c.bank || (c.banks[0] || {}).id || ''; ST.ed.bankId2 = ''; ST.ed.fxCur = c.fxCur || ST.ed.fxCur; if (!ST.ed.preparedBy || ST.ed.preparedBy === old.preparedBy) ST.ed.preparedBy = c.preparedBy || ''; if (!ST.ed.ship.pol || ST.ed.ship.pol === old.fob) { ST.ed.ship.pol = c.fob; ST.ed.ship.polCountry = c.fobCountry || ''; } if (!ST.ed.bookSet && c.book) ST.ed.book = c.book; try { localStorage.setItem('sc.co', k); } catch (er) { } renderEditor(); dirty(); return; }
+  const seg = e.target.closest('[data-co]'); if (seg) { const k = seg.dataset.co; if (k === ST.ed.co) return; const c = ST.settings.co[k]; const old = ST.settings.co[ST.ed.co]; ST.ed.co = k; ST.ed.bankId = c.bank || (c.banks[0] || {}).id || ''; ST.ed.bankId2 = ''; ST.ed.fxCur = c.fxCur || ST.ed.fxCur; if (!ST.ed.preparedBy || (ST.ed.preparedBy === old.preparedBy && ST.ed.preparedBy !== myName())) ST.ed.preparedBy = myName() || c.preparedBy || ''; if (!ST.ed.ship.pol || ST.ed.ship.pol === old.fob) { ST.ed.ship.pol = c.fob; ST.ed.ship.polCountry = c.fobCountry || ''; } if (!ST.ed.bookSet && c.book) ST.ed.book = c.book; try { localStorage.setItem('sc.co', k); } catch (er) { } renderEditor(); dirty(); return; }
   const b = e.target.closest('[data-act]'); if (!b) return; const inv = ST.ed, id = b.dataset.id, ix = inv.items.findIndex(i => i.id === id); const act = b.dataset.act;
   if (act === 'fill' || act === 'fillAll') { const c = findCust(inv.billTo.name); if (c) fillFromCustomer(c, act === 'fillAll'); toast('Filled from ' + (c && c.lastNo ? 'last invoice ' + c.lastNo : 'customer file')); return; }
   if (act === 'addVeh') inv.items.push(E.blankVehicle());
@@ -404,9 +405,9 @@ function fillFromCustomer(c, withItems, silent) {
   if (!silent) { renderEditor(); dirty(); }
 }
 function findCust(name) { const k = E.custKey(name); if (!k) return null; return ST.customers.get(k) || [...ST.customers.values()].find(c => (c.aliases || []).includes(k)) || null; }
-function payloadOf(inv) { const T = E.totals(inv); return clean({ ...inv, total: T.total, customerKey: inv.status === 'imported' ? (inv.customerKey || E.custKey(inv.billTo.name)) : ((findCust(inv.billTo.name) || {}).id || E.custKey(inv.billTo.name)), vinList: E.vinsOf(inv), _s: null }); }
+function payloadOf(inv) { if (!isAdmin()) { inv.book = (BOOKS()[0] || {}).id || 'main'; inv.bookSet = true; } const T = E.totals(inv); return clean({ ...inv, total: T.total, customerKey: inv.status === 'imported' ? (inv.customerKey || E.custKey(inv.billTo.name)) : ((findCust(inv.billTo.name) || {}).id || E.custKey(inv.billTo.name)), vinList: E.vinsOf(inv), _s: null }); }
 function startInvoice(o) {
-  const S = ST.settings; const inv = E.blankInv(S, localStorage.getItem('sc.co') || E.liveCoKeys(S)[0], 'PI'); ST.ed = inv; if (ST.book !== 'all') { inv.book = ST.book; inv.bookSet = true; }
+  const S = ST.settings; const inv = E.blankInv(S, localStorage.getItem('sc.co') || E.liveCoKeys(S)[0], 'PI'); inv.preparedBy = myName() || inv.preparedBy; ST.ed = inv; if (ST.book !== 'all') { inv.book = ST.book; inv.bookSet = true; }
   const c = o.customer ? findCust(o.customer) : null; if (c) fillFromCustomer(c, false, true); else if (o.customer) inv.billTo.name = o.customer;
   const v = inv.items[0];
   if (o.unit) { const u = o.unit; Object.assign(v, { make: u.make || '', model: u.model || '', variant: u.variant || '', year: u.year || '', color: u.color || '', trans: u.trans || '', fuel: u.fuel || v.fuel, drive: u.drive || '', mileage: u.mileage || '', vin: u.vin || '', cond: /used/i.test(u.notes || '') ? 'Used' : v.cond }); }
@@ -667,16 +668,18 @@ function download(name, text, type = 'application/json') { const a = document.cr
 
 /* ---------- public verify ---------- */
 async function viewVerify(code) {
+  const backTo = ST.prof ? (ST.prevHash && !/^#\/v(\/|$)/.test(ST.prevHash) ? ST.prevHash : '#/home') : '#/';
+  const vback = `<a class="vback" href="${esc(backTo)}">← ${ST.prof ? 'Back' : 'Sign in'}</a>`;
   ST.view = 'verify'; const back = ST.prof ? '<a class="linkbtn" href="#/invoices" style="color:#c9ccd2">← Back to SIAM Invoice Portal</a>' : '';
   const id = String(code || '').toUpperCase().replace(/[^0-9A-Z]/g, '');
-  if (!id) { root().innerHTML = `<div class="vpage"><div class="vcard"><div class="vtop"><div class="who">Document check</div><div class="res"><span>Is this invoice genuine?</span></div></div><div class="vbody"><p style="margin-top:0">Scan the QR code on the invoice with your phone camera, or type the security code printed on it.</p><form id="vf" class="imgrow"><input id="vcode" class="mono" placeholder="XXXX-XXXX-XXXX" style="flex:1;min-width:200px;text-transform:uppercase" autocomplete="off"><button class="btn pri">Check</button></form><div class="vfoot">${back}</div></div></div></div>`; $('#vf').onsubmit = e => { e.preventDefault(); location.hash = '#/v/' + $('#vcode').value.trim(); }; return; }
-  root().innerHTML = `<div class="vpage"><div class="vcard"><div class="vbody">Checking…</div></div></div>`;
+  if (!id) { root().innerHTML = `${vback}<div class="vpage"><div class="vcard"><div class="vtop"><div class="who">Document check</div><div class="res"><span>Is this invoice genuine?</span></div></div><div class="vbody"><p style="margin-top:0">Scan the QR code on the invoice with your phone camera, or type the security code printed on it.</p><form id="vf" class="imgrow"><input id="vcode" class="mono" placeholder="XXXX-XXXX-XXXX" style="flex:1;min-width:200px;text-transform:uppercase" autocomplete="off"><button class="btn pri">Check</button></form><div class="vfoot">${back}</div></div></div></div>`; $('#vf').onsubmit = e => { e.preventDefault(); location.hash = '#/v/' + $('#vcode').value.trim(); }; return; }
+  root().innerHTML = `${vback}<div class="vpage"><div class="vcard"><div class="vbody">Checking…</div></div></div>`;
   let v = null, pub = null; try { const [a, b] = await Promise.all([F.getDoc(D('verify', id)), F.getDoc(D('meta', 'public')).catch(() => null)]); v = a.exists() ? a.data() : null; pub = b && b.exists() ? b.data() : null; } catch (e) { console.warn(e); }
   const co = v && pub && pub.co ? pub.co[v.co] || {} : {}; const color = E.safeColor(co.color, '#121417');
-  if (!v) { root().innerHTML = `<div class="vpage"><div class="vcard"><div class="vtop" style="--c:#121417"><div class="who">Document check</div><div class="res bad"><i>✕</i><span>Not found</span></div></div><div class="vbody"><p style="margin-top:0">No invoice with the code <b class="mono">${esc(id.replace(/(.{4})(?=.)/g, '$1-'))}</b> is registered. Do not pay against this document. Contact the seller by phone using a number you already know.</p><div class="vfoot"><a class="linkbtn" href="#/v/">Check another code</a> ${back}</div></div></div></div>`; return; }
+  if (!v) { root().innerHTML = `${vback}<div class="vpage"><div class="vcard"><div class="vtop" style="--c:#121417"><div class="who">Document check</div><div class="res bad"><i>✕</i><span>Not found</span></div></div><div class="vbody"><p style="margin-top:0">No invoice with the code <b class="mono">${esc(id.replace(/(.{4})(?=.)/g, '$1-'))}</b> is registered. Do not pay against this document. Contact the seller by phone using a number you already know.</p><div class="vfoot"><a class="linkbtn" href="#/v/">Check another code</a> ${back}</div></div></div></div>`; return; }
   const ok = v.status === 'issued'; const label = ok ? 'Genuine invoice' : v.status === 'void' ? 'This invoice is VOID' : 'Replaced by a newer version';
   const raw = E.unhex(v.seal || '');
-  root().innerHTML = `<div class="vpage"><div class="vcard" style="--c:${color}"><div class="vtop"><div class="who">${esc(v.legal || co.legal || '')}</div><div class="res ${ok ? 'ok' : 'bad'}"><i>${ok ? '✓' : '!'}</i><span>${label}</span></div></div><div class="vbody">
+  root().innerHTML = `${vback}<div class="vpage"><div class="vcard" style="--c:${color}"><div class="vtop"><div class="who">${esc(v.legal || co.legal || '')}</div><div class="res ${ok ? 'ok' : 'bad'}"><i>${ok ? '✓' : '!'}</i><span>${label}</span></div></div><div class="vbody">
   <div class="kv"><b>Document</b><span>${esc((E.DOCS[v.type] || {}).t || v.type)} <b class="mono" style="color:var(--ink)">${esc(v.no)}</b></span><b>Date</b><span>${esc(ddmmyyyy(v.date))}</span><b>Buyer</b><span>${esc(v.buyer || '—')}</span><b>Total</b><span><b style="color:var(--ink)">${esc(v.cur)} ${fmt(v.total, v.cur)}</b> ${esc(v.incoterm || '')} ${esc(v.place || '')}</span>${(v.vehicles || []).length ? `<b>Vehicles</b><span>${v.vehicles.map(esc).join('<br>')}</span>` : ''}${(v.vins || []).length ? `<b>VIN</b><span class="mono">${v.vins.map(esc).join('<br>')}</span>` : ''}<b>Security code</b><span class="mono">${esc(v.code)}</span></div>
   ${ok && (v.banks || []).length ? `<div class="vbank"><h4>Pay only to ${v.banks.length > 1 ? 'these accounts' : 'this account'}</h4>${v.banks.map(b => `<div style="margin-bottom:6px"><b>${esc(b.bank)}</b>${b.label ? ` <small>· ${esc(b.label)}</small>` : ''}<br>${esc(b.name)}<br><span class="mono">${esc(b.iban || b.acc)}</span>${b.swift ? ` <span class="mono">· ${esc(b.swift)}</span>` : ''}</div>`).join('')}<small>If anyone asks you to pay to a different account, do not pay and call ${esc(co.phone || 'the seller')}.</small></div>` : ''}
   ${!ok ? `<p style="color:var(--bad);font-weight:600">${v.status === 'void' ? 'This invoice was cancelled by the seller. Do not pay against it.' : 'The seller changed this invoice and issued it again with a new code. Ask the seller for the current version.'}</p>` : ''}
