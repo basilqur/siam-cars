@@ -1,6 +1,6 @@
 rules_version = '2';
 // SIAM Cars — who can read and write what.
-// admin: everything. staff: their own invoices (edit while draft), customers, counters.
+// admin: everything. staff: their own invoices (edit while draft), their own customers and enquiries, counters, available cars.
 // Anyone (no login): read a single verify record by its code, and the public company names.
 service cloud.firestore {
   match /databases/{db}/documents {
@@ -41,7 +41,7 @@ service cloud.firestore {
             && request.resource.data.createdBy == request.auth.uid && request.resource.data.status in ['draft', 'issued'])
         // staff may record payments, shipment and documents on their own issued invoices, nothing else
         || (active() && resource.data.createdBy == request.auth.uid && resource.data.status == 'issued'
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deal', 'updatedAt']));
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deal', 'updatedAt', 'share']));
       allow delete: if admin() || (active() && resource.data.createdBy == request.auth.uid && resource.data.status == 'draft');
     }
 
@@ -53,7 +53,17 @@ service cloud.firestore {
       allow update, delete: if admin();
     }
 
-    match /customers/{key} { allow read, create, update: if active(); allow delete: if admin(); }
+    // Customers: admins see all. Staff see only customers they have issued an invoice to (their uid is in 'staff').
+    // When staff issue an invoice they add themselves; they cannot remove anyone or touch the admin-only fields.
+    match /customers/{key} {
+      function staffKeys() { return ['key', 'name', 'count', 'updatedAt', 'books', 'staff', 'company', 'contact', 'addr', 'country', 'phone', 'email', 'taxId', 'cons', 'notify', 'ship', 'currency', 'incoterm', 'terms', 'co', 'lastNo', 'lastDate', 'lastInvId', 'lastItems']; }
+      allow read: if admin() || (active() && request.auth.uid in resource.data.get('staff', []));
+      allow create: if admin() || (active() && request.resource.data.staff == [request.auth.uid] && request.resource.data.keys().hasOnly(staffKeys()));
+      allow update: if admin() || (active() && request.auth.uid in request.resource.data.staff
+        && request.resource.data.staff.hasAll(resource.data.get('staff', []))
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(staffKeys()));
+      allow delete: if admin();
+    }
     // admin only: supplier costs and profit per deal, suppliers, buying prices
     match /private/{id} { allow read, write: if admin(); }
     match /suppliers/{id} { allow read, write: if admin(); }
@@ -67,6 +77,25 @@ service cloud.firestore {
       allow delete: if admin() || (active() && resource.data.createdBy == request.auth.uid);
     }
     match /counters/{id} { allow read, write: if active(); }
-    match /assets/{id} { allow read: if active(); allow write: if admin(); }
+    // Logos and stamps: anyone may fetch one by its id (they are printed on every invoice anyway); only signed-in people can list them.
+    match /assets/{id} { allow get: if true; allow list: if active(); allow write: if admin(); }
+
+    // Shared invoice links. Anyone with the link can open an active one and add a view; only the sender or an admin can change or switch it off.
+    match /shares/{sid} {
+      allow get: if resource.data.active == true || admin() || (active() && resource.data.by == request.auth.uid);
+      allow list: if admin();
+      allow create: if active() && request.resource.data.by == request.auth.uid && request.resource.data.views == 0;
+      allow update: if admin()
+        || (active() && resource.data.by == request.auth.uid && request.resource.data.by == request.auth.uid)
+        || (resource.data.active == true && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['views', 'lastView'])
+            && request.resource.data.views == resource.data.views + 1);
+      allow delete: if admin();
+    }
+    // The picture WhatsApp shows for a link.
+    match /shareimg/{sid} {
+      allow get: if active() || get(/databases/$(db)/documents/shares/$(sid)).data.active == true;
+      allow create, update: if active();
+      allow delete: if admin();
+    }
   }
 }

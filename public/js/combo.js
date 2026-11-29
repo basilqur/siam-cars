@@ -1,4 +1,4 @@
-/* SIAM Cars — friendly dropdowns for text fields.
+/* SIAM Invoice Portal — friendly dropdowns for text fields.
    Any <input data-combo="name"> gets a list that opens with ALL choices when you click or tab into it
    (the current value highlighted), narrows only once you start typing, and still accepts anything typed.
    Sources are registered with Combo.source(name, input => [{ v, sub, group }]). */

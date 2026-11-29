@@ -1,4 +1,4 @@
-/* SIAM Cars — old invoice importer.
+/* SIAM Invoice Portal — old invoice importer.
    Reads old Excel (.xlsx/.xls/.xlsm) and PDF invoices of any of the house layouts and turns each
    into an invoice object for the app. Works on cell order and labels, not fixed cell addresses,
    so moved columns or extra rows do not break it. Pure functions: usable in the browser or Node. */

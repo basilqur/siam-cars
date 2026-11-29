@@ -1,4 +1,4 @@
-/* SIAM Cars — invoice engine: data model, maths, security seal, A4 rendering with pagination. */
+/* SIAM Invoice Portal — invoice engine: data model, maths, security seal, A4 rendering with pagination. */
 export const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-3);

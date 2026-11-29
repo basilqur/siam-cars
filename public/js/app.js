@@ -1,8 +1,11 @@
-/* SIAM Cars — vehicle invoicing for Roni Motors and SIAM B K K.
+/* SIAM Invoice Portal — vehicle invoicing for Roni Motors and SIAM B K K.
    Firebase Auth + Firestore. One owner/admin sees everything; staff see the invoices they issue. */
-import * as F from '../vendor/firebase.js';
+import * as F0 from '../vendor/firebase.js';
+import { guardF } from './guard.js';
+const F = guardF(F0, () => !!(ST && ST.pv));
 import * as E from './engine.js';
 import * as DL from './deals.js';
+import { initShare, shareModal, viewShare } from './share.js';
 const { $, $$, esc, num, fmt, fdate, ddmmyyyy, today, clone, getP, setP, uid } = E;
 
 const ASSET = { roniLogo: 'img/roni-logo.png', roniStamp: 'img/roni-stamp.png', siamStamp: 'img/siam-stamp.png' };
@@ -18,6 +21,16 @@ const custInBook = (c, cb, b = ST.book) => b === 'all' || (c.books || []).includ
 function bookTabs(count) { const tabs = [...BOOKS().map(b => [b.id, b.name]), ['all', 'Both']]; return `<div class="booktabs" role="tablist" aria-label="Customer book">${tabs.map(([id, n]) => `<button role="tab" data-book="${esc(id)}" aria-selected="${ST.book === id}">${esc(n)}${count ? ` <b>${count(id)}</b>` : ''}</button>`).join('')}</div>`; }
 document.addEventListener('click', e => { const t = e.target.closest('[data-book]'); if (!t) return; ST.book = t.dataset.book; try { localStorage.setItem('sc.book', ST.book); } catch (er) { } ST.limit = 300; route(); });
 const isAdmin = () => ST.prof && ST.prof.role === 'admin';
+const realAdmin = () => ST.pv ? true : isAdmin();
+/* ----- Preview as a staff member (admin only, read-only) ----- */
+const PVKEYS = ['invoices', 'customers', 'enq', 'priv', 'suppliers', 'stockCost', 'users'];
+function pvApply() { const P = ST.pv; if (!P) return; const A = P.all, u = P.uid; const f = (m, fn) => new Map([...m].filter(([, v]) => fn(v)));
+  ST.invoices = f(A.invoices, i => i.createdBy === u && i.status !== 'imported'); ST.customers = f(A.customers, c => (c.staff || []).includes(u)); ST.enq = f(A.enq, e => e.createdBy === u);
+  ST.priv = new Map(); ST.suppliers = new Map(); ST.stockCost = new Map(); ST.users = new Map([[u, P.prof]]); }
+function pvStart(uid) { if (ST.pv || !isAdmin()) return; const prof = ST.users.get(uid); if (!prof) return; if (ST.view === 'edit' && ST.edDirty) saveDraft();
+  const all = {}; PVKEYS.forEach(k => all[k] = ST[k]); ST.pv = { uid, prof: { ...prof, id: uid }, all, me: { prof: ST.prof, user: ST.user, f: ST.f, book: ST.book } };
+  ST.prof = ST.pv.prof; ST.user = { uid, email: prof.email || '' }; ST.f = { q: '', co: '', status: '', stage: '', by: '', from: '', to: '' }; ST.ed = null; ST.edDirty = false; pvApply(); location.hash = '#/home'; route(); }
+function pvStop(to) { const P = ST.pv; if (!P) return; PVKEYS.forEach(k => ST[k] = P.all[k]); ST.prof = P.me.prof; ST.user = P.me.user; ST.f = P.me.f; ST.ed = null; ST.edDirty = false; ST.pv = null; location.hash = to || '#/staff'; route(); }
 const clean = o => JSON.parse(JSON.stringify(o, (k, v) => v === undefined ? null : v));
 const nowIso = () => new Date().toISOString();
 let toastT; function toast(m, bad) { let t = $('.toast'); if (!t) { t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); } t.textContent = m; t.className = 'toast' + (bad ? ' bad' : ''); t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, bad ? 5200 : 2800); }
@@ -47,26 +60,27 @@ async function loadConfig() {
   return { cfg, emu };
 }
 async function boot() {
+  { const m = location.pathname.match(/^\/i\/([A-Za-z0-9]{6,40})\/?$/); if (m) history.replaceState(null, '', '/#/s/' + m[1].toUpperCase()); }
   const { cfg, emu } = await loadConfig(); ST.cfg = cfg; ST.emu = emu;
-  if (!cfg) { root().innerHTML = `<div class="auth"><div class="authcard"><h1>SIAM <i>Cars</i></h1><p>This copy is not connected to Firebase yet. Deploy it with Firebase Hosting (see README), or add a firebase-config.js file.</p></div></div>`; return; }
+  if (!cfg) { root().innerHTML = `<div class="auth"><div class="authcard"><h1>SIAM <i>Invoice Portal</i></h1><p>This copy is not connected to Firebase yet. Deploy it with Firebase Hosting (see README), or add a firebase-config.js file.</p></div></div>`; return; }
   ST.app = F.initializeApp(cfg); ST.auth = F.getAuth(ST.app); ST.db = F.initializeFirestore(ST.app, { ignoreUndefinedProperties: true });
   if (emu) { F.connectAuthEmulator(ST.auth, 'http://127.0.0.1:9099', { disableWarnings: true }); F.connectFirestoreEmulator(ST.db, '127.0.0.1', 8080); }
   applySettings();
-  ST.curHash = location.hash; window.addEventListener('hashchange', () => { ST.prevHash = ST.curHash; ST.curHash = location.hash; route(); });
-  if (parseRoute()[0] === 'v') route();
+  ST.curHash = location.hash; window.addEventListener('hashchange', () => { ST.prevHash = ST.curHash; ST.curHash = location.hash; const m = $('#modal'); if (m && !m.hidden) closeModal(); route(); });
+  if (['v', 's'].includes(parseRoute()[0])) route();
   F.onAuthStateChanged(ST.auth, onAuth);
 }
 const db = () => ST.db;
 const D = (...p) => F.doc(ST.db, ...p);
 async function onAuth(u) {
   stopListeners(); ST.user = u; ST.prof = null; ST.f = { q: '', co: '', status: '', stage: '', by: '', from: '', to: '' }; ST.cq = ''; ST.ed = null; ST.edDirty = false; ST.imp = null;
-  if (!u) { if (parseRoute()[0] === 'v') return; let owner = false; try { owner = (await F.getDoc(D('meta', 'owner'))).exists(); } catch (e) { console.warn(e); owner = true; } return owner ? viewLogin() : viewSetup(); }
+  if (!u) { if (['v', 's'].includes(parseRoute()[0])) return; let owner = false; try { owner = (await F.getDoc(D('meta', 'owner'))).exists(); } catch (e) { console.warn(e); owner = true; } return owner ? viewLogin() : viewSetup(); }
   let p = null; try { const s = await F.getDoc(D('users', u.uid)); p = s.exists() ? { ...s.data(), id: u.uid } : null; } catch (e) { console.warn(e); }
-  if (!p || !p.active) { if (parseRoute()[0] === 'v') return; root().innerHTML = `<div class="auth"><div class="authcard"><h1>SIAM <i>Cars</i></h1><p>${p ? 'This login has been switched off.' : 'This login has no access yet.'} Ask the admin to turn it on.</p><button class="btn dark" id="so">Sign out</button></div></div>`; $('#so').onclick = () => F.signOut(ST.auth); return; }
+  if (!p || !p.active) { if (['v', 's'].includes(parseRoute()[0])) return; root().innerHTML = `<div class="auth"><div class="authcard"><h1>SIAM <i>Invoice Portal</i></h1><p>${p ? 'This login has been switched off.' : 'This login has no access yet.'} Ask the admin to turn it on.</p><button class="btn dark" id="so">Sign out</button></div></div>`; $('#so').onclick = () => F.signOut(ST.auth); return; }
   ST.prof = p; listen(); route();
 }
 function stopListeners() { ST.unsub.forEach(f => { try { f(); } catch (e) { } }); ST.unsub = []; [ST.invoices, ST.customers, ST.users, ST.priv, ST.suppliers, ST.stock, ST.stockCost, ST.enq].forEach(m => m.clear()); ST.ready = { s: 0, i: 0, c: 0 }; }
-let softT; function soft(kind) { clearTimeout(softT); softT = setTimeout(() => { const chg = ST.changed; const v = ST.view; const id = parseRoute()[1];
+let softT; function soft(kind) { clearTimeout(softT); softT = setTimeout(() => { if (ST.pv) pvApply(); else backfillStaff(); const chg = ST.changed; const v = ST.view; const id = parseRoute()[1];
   if (v === 'invoices') drawList(); else if (v === 'customers') drawCustomers(); else if (v === 'staff') viewStaff(); else if (v === 'loading') route();
   else if ((v === 'inv' || v === 'deal') && (chg.has(id) || (v === 'deal' && kind === 'private'))) route();
   else if (v === 'deals' && ['invoices', 'private'].includes(kind)) DL.drawBoard(); else if (v === 'stock' && ['stock', 'suppliers'].includes(kind)) DL.drawStock(); else if (v === 'enq' && kind === 'enq') DL.drawEnq(); else if (v === 'veh' && kind === 'invoices') DL.drawVehicles(); else if (v === 'banks' && ['invoices', 'settings'].includes(kind)) route();
@@ -77,7 +91,7 @@ function listen() {
   ST.unsub.push(F.onSnapshot(D('meta', 'settings'), s => { ST.settings = E.mergeSettings(s.exists() ? s.data() : null); applySettings(); ST.ready.s = 1; soft('settings'); }, e => { fail('settings')(e); ST.ready.s = 1; soft(); }));
   ST.unsub.push(F.onSnapshot(D('meta', 'secret'), s => { ST.secret = s.exists() ? s.data().key || '' : ''; ST.secretFp = E.keyFp(ST.secret); }, fail('secret')));
   ST.unsub.push(F.onSnapshot(F.collection(ST.db, 'assets'), s => { s.docChanges().forEach(ch => ch.type === 'removed' ? ST.assets.delete(ch.doc.id) : ST.assets.set(ch.doc.id, ch.doc.data().data)); applySettings(); soft('settings'); }, fail('images')));
-  ST.unsub.push(F.onSnapshot(F.collection(ST.db, 'customers'), mapSnap(ST.customers, 'customers'), fail('customers')));
+  ST.unsub.push(F.onSnapshot(admin ? F.collection(ST.db, 'customers') : F.query(F.collection(ST.db, 'customers'), F.where('staff', 'array-contains', uidv)), mapSnap(ST.customers, 'customers'), fail('customers')));
   const q = admin ? F.collection(ST.db, 'invoices') : F.query(F.collection(ST.db, 'invoices'), F.where('createdBy', '==', uidv));
   ST.unsub.push(F.onSnapshot(q, mapSnap(ST.invoices, 'invoices'), e => { fail('invoices')(e); ST.ready.i = 1; }));
   const coll = (name, map, kind, q) => ST.unsub.push(F.onSnapshot(q || F.collection(ST.db, name), mapSnap(map, kind), fail(name)));
@@ -91,7 +105,7 @@ function listen() {
 /* ---------- auth screens ---------- */
 function viewLogin(msg) {
   ST.view = 'login';
-  root().innerHTML = `<div class="auth"><div class="authcard"><h1>SIAM <i>Cars</i></h1><p>Vehicle invoicing for Roni Motors and SIAM.</p>
+  root().innerHTML = `<div class="auth"><div class="authcard"><h1>SIAM <i>Invoice Portal</i></h1><p>Vehicle invoicing for Roni Motors and SIAM.</p>
   <form id="lf"><label class="f"><span>Username or e-mail</span><input name="u" autocomplete="username" required autofocus></label><label class="f"><span>Password</span><input name="p" type="password" autocomplete="current-password" required></label>
   <button class="btn pri" type="submit">Sign in</button></form><div class="row"><button class="linkbtn" id="fp" type="button">Forgot password</button><a class="linkbtn" href="#/v/">Verify a document</a></div>${msg ? `<p style="color:var(--bad);margin-top:10px">${esc(msg)}</p>` : ''}${ST.emu ? '<p class="hint">Test mode: connected to local emulators.</p>' : ''}</div></div>`;
   $('#lf').onsubmit = async e => { e.preventDefault(); const fd = new FormData(e.target); const u = String(fd.get('u')).trim(); const em = u.includes('@') ? u : `${u.toLowerCase()}@${LOGIN_DOMAIN}`; const b = $('#lf button'); b.disabled = true; b.textContent = 'Signing in…'; try { await F.signInWithEmailAndPassword(ST.auth, em, String(fd.get('p'))); } catch (er) { viewLogin(errMsg(er)); } };
@@ -99,7 +113,7 @@ function viewLogin(msg) {
 }
 function viewSetup() {
   ST.view = 'setup';
-  root().innerHTML = `<div class="auth"><div class="authcard"><h1>SIAM <i>Cars</i></h1><p>First start. Create the owner login. The owner is the admin who sees every invoice and creates staff logins.</p>
+  root().innerHTML = `<div class="auth"><div class="authcard"><h1>SIAM <i>Invoice Portal</i></h1><p>First start. Create the owner login. The owner is the admin who sees every invoice and creates staff logins.</p>
   <form id="sf"><label class="f"><span>Your name</span><input name="n" required value="Basil"></label><label class="f"><span>E-mail</span><input name="e" type="email" required autocomplete="username"></label><label class="f"><span>Password (at least 8 characters)</span><input name="p" type="password" minlength="8" required autocomplete="new-password"></label><button class="btn pri" type="submit">Create owner account</button></form></div></div>`;
   $('#sf').onsubmit = async e => { e.preventDefault(); const fd = new FormData(e.target); const b = $('#sf button'); b.disabled = true; b.textContent = 'Creating…';
     try { const cred = await F.createUserWithEmailAndPassword(ST.auth, String(fd.get('e')).trim(), String(fd.get('p'))); const bt = F.writeBatch(ST.db); bt.set(D('meta', 'owner'), { uid: cred.user.uid, at: nowIso() }); bt.set(D('users', cred.user.uid), { name: String(fd.get('n')).trim(), email: cred.user.email, username: '', role: 'admin', active: true, createdAt: nowIso() }); await bt.commit(); await onAuth(cred.user); }
@@ -110,6 +124,8 @@ function viewSetup() {
 const parseRoute = () => location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent).filter((x, i) => x || i === 1);
 function route() {
   const R = parseRoute(); const r0 = R[0] || 'home';
+  if (r0 === 's') return viewShare(R[1] || '');
+  if (ST.shareMode) { ST.shareMode = false; applySettings(); }
   if (r0 === 'v') return viewVerify(R[1] || '');
   if (!ST.prof) return;
   if (!ST.ready.s || !ST.ready.i) { ST.view = 'loading'; shell('invoices', '<div class="empty"><b>Loading…</b>Fetching invoices and settings.</div>'); return; }
@@ -118,14 +134,25 @@ function route() {
   if (adminOnly.includes(r0) && !isAdmin()) { location.hash = '#/invoices'; return; }
   ({ home: DL.viewHome, vehicles: DL.viewVehicles, banks: DL.viewBanks, deals: DL.viewDeals, deal: () => DL.viewDeal(R[1]), enquiries: DL.viewEnquiries, stock: DL.viewStock, suppliers: DL.viewSuppliers, invoices: viewInvoices, inv: () => viewInvoice(R[1]), edit: () => viewEditor(R[1]), new: () => viewEditor(null, R[1]), customers: viewCustomers, cust: () => viewCustomer(R[1]), import: viewImport, staff: viewStaff, settings: viewSettings }[r0] || DL.viewHome)();
 }
+function pvPicker() { if (ST.pv || !isAdmin()) return ''; const st = [...ST.users.values()].filter(u => u.role !== 'admin' && u.id !== ST.user.uid).sort((x, y) => String(x.name).localeCompare(y.name)); if (!st.length) return '';
+  return `<label class="pvpick"><span>Preview as</span><select id="pvPick"><option value="">Me (admin)</option>${st.map(u => `<option value="${esc(u.id)}">${esc(u.name || u.username || u.email)}${u.active ? '' : ' (off)'}</option>`).join('')}</select></label>`; }
 function shell(active, html) {
   const a = isAdmin(); const nav = [['home', a ? 'Today' : 'My work'], ['enquiries', 'Enquiries'], ['invoices', 'Invoices'], ['vehicles', 'Vehicles'], ['customers', 'Customers'], ['stock', a ? 'Supplier stock' : 'Available cars']]; const adm = [['banks', 'Bank accounts'], ['suppliers', 'Suppliers'], ['import', 'Import old invoices'], ['staff', 'Staff & logins'], ['settings', 'Settings']];
   const link = ([k, t]) => `<a href="#/${k}" ${active === k ? 'aria-current="page"' : ''}>${t}</a>`;
-  root().innerHTML = `<div class="shell"><aside class="rail"><div class="brand">SIAM <i>Cars</i></div><nav><a class="new" href="#/new">+ New invoice</a>${nav.map(link).join('')}${a ? '<div class="sep"></div>' + adm.map(link).join('') : ''}<div class="sep"></div><a href="#/v/">Verify a document</a></nav>
-  <div class="me"><b>${esc(ST.prof.name || ST.prof.username || '')}</b>${a ? 'Admin' : 'Staff'} · <button class="linkbtn" id="signout">Sign out</button></div></aside><main class="main" id="main">${html}</main></div>`;
-  $('#signout').onclick = async () => { if (ST.view === 'edit' && ST.edDirty) await saveDraft(); F.signOut(ST.auth); location.hash = ''; };
+  const ico = d => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const tab = (k, t, d, extra = '') => `<a href="#/${k}" class="${extra}" ${active === k ? 'aria-current="page"' : ''}>${ico(d)}<span>${t}</span></a>`;
+  const mtab = `<nav class="mtab" aria-label="Main">${tab('home', a ? 'Today' : 'My work', '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/>')}${tab('invoices', 'Invoices', '<path d="M7 3h8l4 4v14H7z"/><path d="M15 3v4h4"/><path d="M10 12h6M10 16h6"/>')}<a href="#/new" class="mnew" aria-label="New invoice">${ico('<path d="M12 5v14M5 12h14"/>')}<span>New</span></a>${tab('customers', 'Customers', '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 010 7M18.5 14.8c1.6.8 2.6 2.5 3 5.2"/>')}<button type="button" class="mmore" id="mMore">${ico('<path d="M4 7h16M4 12h16M4 17h16"/>')}<span>More</span></button></nav>`;
+  root().innerHTML = `<div class="shell"><header class="mtop"><button type="button" class="mmenu" id="mMenu" aria-label="Open menu">${ico('<path d="M4 7h16M4 12h16M4 17h16"/>')}</button><div class="brand">SIAM <i>Invoice Portal</i></div><span class="mwho">${esc(ST.prof.name || ST.prof.username || '')}</span></header><div class="mscrim" id="mScrim"></div><aside class="rail" id="rail"><div class="brand">SIAM <i>Invoice Portal</i></div><nav><a class="new" href="#/new">+ New invoice</a>${nav.map(link).join('')}${a ? '<div class="sep"></div>' + adm.map(link).join('') : ''}<div class="sep"></div><a href="#/v/">Verify a document</a></nav>
+  ${pvPicker()}<div class="me"><b>${esc(ST.prof.name || ST.prof.username || '')}</b>${a ? 'Admin' : 'Staff'} · <button class="linkbtn" id="signout">${ST.pv ? 'Back to me' : 'Sign out'}</button></div></aside><main class="main" id="main">${ST.pv ? `<div class="pvbar"><span><b>Preview: ${esc(ST.prof.name || ST.prof.username || '')}</b> (staff). This is exactly what they see. Nothing you do here is saved.</span><button class="btn sm dark" id="pvBack">Back to me</button></div>` : ''}${html}</main>${mtab}</div>`;
+  const drawer = on => { $('#rail').classList.toggle('open', on); $('#mScrim').classList.toggle('on', on); document.body.classList.toggle('noscroll', on); };
+  $('#mMenu').onclick = () => drawer(true); $('#mMore').onclick = () => drawer(true); $('#mScrim').onclick = () => drawer(false); $('#rail').addEventListener('click', e => { if (e.target.closest('a')) drawer(false); });
+  document.body.classList.remove('noscroll');
+  const pb = $('#pvBack'); if (pb) pb.onclick = () => pvStop(); const pp = $('#pvPick'); if (pp) pp.onchange = () => { if (pp.value) pvStart(pp.value); };
+  $('#signout').onclick = async () => { if (ST.pv) return pvStop(); if (ST.view === 'edit' && ST.edDirty) await saveDraft(); F.signOut(ST.auth); location.hash = ''; };
   return $('#main');
 }
+function cardify(rootEl) { $$('table.tbl', rootEl).forEach(t => { if (t.dataset.lab === String(t.rows.length)) return; const hs = $$('thead th', t).map(th => th.textContent.trim()); $$('tbody tr', t).forEach(tr => { let i = 0; [...tr.cells].forEach(td => { if (!td.hasAttribute('data-label')) td.setAttribute('data-label', hs[i] || ''); i += td.colSpan || 1; }); }); t.dataset.lab = String(t.rows.length); }); }
+let cardT; new MutationObserver(() => { clearTimeout(cardT); cardT = setTimeout(() => cardify(document), 30); }).observe(document.documentElement, { childList: true, subtree: true });
 document.addEventListener('click', e => { const t = e.target.closest('[data-go]'); if (t && !e.target.closest('a,button,input,select,label')) location.hash = t.dataset.go; });
 
 /* ---------- invoice list ---------- */
@@ -174,11 +201,11 @@ function viewInvoice(id) {
   <b>Made by</b><span>${esc(inv.createdByName || userName(inv.createdBy) || '—')}</span>${inv.issuedAt && inv.status !== 'imported' ? `<b>Issued</b><span>${esc(ddmmyyyy(inv.issuedAt))} ${esc(String(inv.issuedAt).slice(11, 16))}${inv.issuedByName && inv.issuedByName !== inv.createdByName ? ' by ' + esc(inv.issuedByName) : ''}</span>` : ''}${inv.code ? `<b>Security code</b><span class="mono">${esc(inv.code)}</span>` : ''}${inv.importFile ? `<b>Imported from</b><span>${esc(inv.importFile)}${inv.importSheet && inv.importSheet !== 'PDF' ? ' · ' + esc(inv.importSheet) : ''}</span>` : ''}${inv.voidedAt ? `<b>Voided</b><span>${esc(ddmmyyyy(inv.voidedAt))}${inv.voidReason ? ' — ' + esc(inv.voidReason) : ''}</span>` : ''}</div>
   <h3>Total</h3><div class="big">${esc(inv.currency)} ${fmt(T.total, inv.currency)}</div>${T.adv ? `<div class="sub">Advance ${fmt(T.adv, inv.currency)} · balance ${fmt(T.bal, inv.currency)}</div>` : ''}
   <h3>Vehicles (${vs.length})</h3><ul class="vlist">${vs.map(v => `<li><b>${esc(E.vTitle(v))} ${esc(v.year || '')}</b>${esc([v.color, v.trans, v.fuel].filter(Boolean).join(' · '))}${E.unitsOf(v).length ? `<div class="vin">${E.unitsOf(v).map(u => esc(u.vin) + (u.eng ? ' · ' + esc(u.eng) : '')).join('<br>')}</div>` : ''}<div>${esc(inv.currency)} ${fmt(num(v.qty) * num(v.price), inv.currency)}</div></li>`).join('') || '<li>No vehicles on this invoice</li>'}</ul>
-  <div class="acts">${inv.status === 'issued' ? `<a class="btn dark" href="#/deal/${esc(inv.id)}">Deal & payments</a>` : ''}<button class="btn pri" id="aPrint">Print / Save PDF</button>${canEdit ? `<a class="btn dark" href="#/edit/${esc(inv.id)}">Edit draft</a>` : ''}<button class="btn" id="aDup">Duplicate</button>${vcode ? `<a class="btn" href="#/v/${esc(vcode)}">Public check page</a>` : ''}
+  <div class="acts">${inv.status === 'issued' ? `<a class="btn dark" href="#/deal/${esc(inv.id)}">Deal & payments</a>` : ''}${inv.status === 'issued' ? '<button class="btn pri" id="aShare">Send / share</button>' : ''}<button class="btn ${inv.status === 'issued' ? '' : 'pri'}" id="aPrint">Print / Save PDF</button>${canEdit ? `<a class="btn dark" href="#/edit/${esc(inv.id)}">Edit draft</a>` : ''}<button class="btn" id="aDup">Duplicate</button>${vcode ? `<a class="btn" href="#/v/${esc(vcode)}">Public check page</a>` : ''}
   ${a && inv.status === 'issued' ? '<button class="btn" id="aUnlock">Unlock to change</button><button class="btn danger" id="aVoid">Void</button>' : ''}${(inv.status === 'draft' && (a || mine)) || (a && inv.status === 'imported') ? '<button class="btn danger" id="aDel">Delete</button>' : ''}</div></div>
   <div class="pagesbox"><div class="pages" id="pagesHost"></div></div></div>`);
   mountPages($('#pagesHost', main), inv);
-  $('#aPrint').onclick = () => printInv(inv);
+  $('#aPrint').onclick = () => printInv(inv); const ash = $('#aShare'); if (ash) ash.onclick = () => shareModal(inv);
   $('#aDup').onclick = () => { ST.pendingNew = dupOf(inv); location.hash = '#/new'; };
   const un = $('#aUnlock'); if (un) un.onclick = async () => { if (!await confirmBox(`Unlock ${esc(inv.no)} for changes? Its current security code will stop verifying and it will print as a draft until it is issued again. The number stays the same.`, 'Unlock')) return; try { const b = F.writeBatch(ST.db); b.update(D('invoices', inv.id), { status: 'draft', prevCodes: [...(inv.prevCodes || []), inv.code], code: null, seal: null, updatedAt: nowIso() }); b.update(D('verify', vcode), { status: 'superseded', supersededAt: nowIso() }); await b.commit(); toast('Unlocked. Make the changes, then issue it again.'); location.hash = '#/edit/' + inv.id; } catch (e) { toast(errMsg(e), true); } };
   const vo = $('#aVoid'); if (vo) vo.onclick = async () => { if (!await confirmBox(`Void ${esc(inv.no)}? Anyone who checks its QR code will see that it is void. This cannot be undone.`, 'Void invoice', true)) return; try { const b = F.writeBatch(ST.db); b.update(D('invoices', inv.id), { status: 'void', voidedAt: nowIso(), voidedBy: ST.user.uid, updatedAt: nowIso() }); b.update(D('verify', vcode), { status: 'void', voidedAt: nowIso() }); await b.commit(); toast(inv.no + ' is void'); } catch (e) { toast(errMsg(e), true); } };
@@ -251,9 +278,11 @@ function viewEditor(id, custKeyArg) {
   if (ST.ed && ST.settings.co[ST.ed.co] && ST.settings.co[ST.ed.co].archiveOnly) ST.ed.co = E.liveCoKeys(ST.settings)[0];
   if (ST.view !== 'edit') { ST.edFrom = ST.prevHash || ''; ST.edShow = new Set(); }
   ST.view = 'edit';
-  const main = shell(id ? 'invoices' : 'new', `<div class="edwrap"><div class="edcol"><div class="edbar"><button class="btn sm ghost" id="eBack" title="Go back (your draft is kept)">← Back</button><span class="saved" id="savedLbl">${ST.ed.createdAt ? 'Draft saved' : 'Not saved yet'}</span><button class="btn sm" id="ePrint">Print draft</button>${ST.ed.createdAt ? '<button class="btn sm danger" id="eDel">Delete draft</button>' : ''}<button class="btn sm dark" id="eDone">Save & close</button><button class="btn pri" id="eIssue">Issue invoice</button></div><div id="editor"></div></div><div class="prevcol"><div class="pages" id="prevHost"></div></div></div>`);
+  const main = shell(id ? 'invoices' : 'new', `<div class="edwrap"><div class="edcol"><div class="edbar"><button class="btn sm ghost" id="eBack" title="Go back (your draft is kept)">← Back</button><span class="saved" id="savedLbl">${ST.ed.createdAt ? 'Draft saved' : 'Not saved yet'}</span><button class="btn sm mshow" id="ePrev">Preview</button><div class="edacts"><button class="btn sm" id="ePrint">Print<span class="dl"> draft</span></button>${ST.ed.createdAt ? '<button class="btn sm danger" id="eDel" aria-label="Delete draft"><span class="dl">Delete draft</span><span class="ml">Delete</span></button>' : ''}<button class="btn sm dark" id="eDone">Save<span class="dl"> & close</span></button><button class="btn pri" id="eIssue">Issue<span class="dl"> invoice</span></button></div></div><div id="editor"></div></div><div class="prevcol" id="prevCol"><div class="prevhd mshow"><b>Preview</b><button class="btn sm dark" id="ePrevX">Close preview</button></div><div class="pages" id="prevHost"></div></div></div>`);
   renderEditor(); preview();
   $('#ePrint').onclick = () => printInv(ST.ed);
+  const pv = on => { $('#prevCol').classList.toggle('show', on); document.body.classList.toggle('noscroll', on); if (on) { pvForce = 1; preview(); } };
+  $('#ePrev').onclick = () => pv(true); $('#ePrevX').onclick = () => pv(false);
   $('#eBack').onclick = async () => { const meaningful = ST.ed && (ST.ed.createdAt || String(ST.ed.billTo.name || '').trim() || E.ordered(ST.ed).some(o => (o.it || o).model || (o.it || o).price)); if (ST.edDirty && meaningful) await saveDraft(true); else if (!ST.ed.createdAt) ST.edDirty = false; const to = ST.edFrom && !/^#\/(edit|new)/.test(ST.edFrom) ? ST.edFrom : (ST.ed && ST.ed.createdAt ? '#/inv/' + ST.ed.id : '#/invoices'); location.hash = to; };
   $('#eDone').onclick = async () => { if (await saveDraft(true)) location.hash = ST.ed.createdAt ? '#/inv/' + ST.ed.id : '#/invoices'; else if (!ST.ed.createdAt) location.hash = '#/invoices'; };
   const d = $('#eDel'); if (d) d.onclick = async () => { if (!await confirmBox('Delete this draft? This cannot be undone.', 'Delete draft', true)) return; try { await F.deleteDoc(D('invoices', ST.ed.id)); ST.ed = null; ST.edDirty = false; location.hash = '#/invoices'; } catch (e) { toast(errMsg(e), true); } };
@@ -331,7 +360,7 @@ function renderEditor() {
     sec('notes', 'Terms & notes', `${E.notesFor(inv, S).length} printed`, `<div class="grid"><div class="w2">${S.notes.filter(n => !n.only || n.only.includes(inv.type)).map(n => `<label class="chk"><input type="checkbox" data-note="${esc(n.id)}" ${(inv.notes[n.id] ?? !!n.d) ? 'checked' : ''}><span><b>${esc(n.t)}</b></span></label>`).join('')}${a ? '<p class="hint">Change the wording in Settings → Notes.</p>' : ''}</div></div>`);
   refreshCustList(); if (keep) window.scrollTo(0, keep); if (fsel) { const el = $(fsel, ed); if (el) { window.__noComboOpen = 1; el.focus(); window.__noComboOpen = 0; try { const L = String(el.value).length; el.setSelectionRange(L, L); } catch (er) { } } }
 }
-let pvT; function preview() { clearTimeout(pvT); pvT = setTimeout(() => { const h = $('#prevHost'); if (!h || !ST.ed) return; const s = Math.min(1, (h.clientWidth - 4) / E.PW); E.renderInto(h, ST.ed, s > 0 ? s : 0.6); }, 160); }
+let pvT, pvForce = 0; function preview() { clearTimeout(pvT); pvT = setTimeout(() => { const h = $('#prevHost'); if (!h || !ST.ed) return; if (!h.clientWidth && !pvForce) return; pvForce = 0; const s = Math.min(1, (h.clientWidth - 4) / E.PW); E.renderInto(h, ST.ed, s > 0 ? s : 0.6); }, 160); }
 let svT; function dirty() { ST.edDirty = true; const l = $('#savedLbl'); if (l) l.textContent = 'Unsaved changes'; clearTimeout(svT); svT = setTimeout(() => saveDraft(), 1200); preview(); }
 const RERENDER = new Set(['type', 'cons.same', 'notify.on', 'currency', 'bankId', 'fxRate', 'billTo.name']);
 function onEdInput(e) {
@@ -349,7 +378,7 @@ function onEdChange(e) { const t = e.target;
   if (t.dataset.b === 'ship.dest' || t.dataset.b === 'ship.polCountry') { const pk = t.dataset.b === 'ship.dest' ? 'ship.pod' : 'ship.pol'; loadPorts().then(() => { const c = countryOf(t.value); if (!c) return; const cur = getP(ST.ed, pk); const lst = (PORTS.ports[c] || []).map(p => p[0]).concat((PORTS.transit[c] || []).map(([n, cc]) => n + ', ' + cc)); if (cur && !lst.some(x => x.toLowerCase() === String(cur).toLowerCase())) { setP(ST.ed, pk, ''); const el = $('#f-' + pk.replace('.', '-')); if (el) el.value = ''; dirty(); } if (lst.length === 1 && !getP(ST.ed, pk)) { setP(ST.ed, pk, lst[0]); const el = $('#f-' + pk.replace('.', '-')); if (el) el.value = lst[0]; dirty(); } }); } if (t.dataset.b === 'billTo.name') { const val = t.value; setTimeout(() => { const c = findCust(val); if (!c) return; if (!ST.ed.billTo.addr && !ST.ed.billTo.phone) { fillFromCustomer(c, false); toast('Filled from ' + (c.lastNo ? 'last invoice ' + c.lastNo : 'customer file')); } else renderEditor(); }, 0); } }
 function onEdClick(e) {
   const af = e.target.closest('[data-addf]'); if (af) { const k = af.dataset.addf; ST.edShow.add(k); renderEditor(); focusAdded(k); return; }
-  const nx = e.target.closest('[data-next]'); if (nx) { const cur = nx.closest('details.sec'); if (cur) cur.open = false; const k = nx.dataset.next; if (k === 'done') { const p = $('#prevHost'); (p || cur).scrollIntoView({ behavior: 'smooth', block: 'start' }); const ib = $('#eIssue'); if (ib) { ib.classList.add('pulse'); setTimeout(() => ib.classList.remove('pulse'), 1600); } return; } const d = $(`details.sec[data-s="${k}"]`); if (d) { d.open = true; const bar = $('.edbar'); const y = d.getBoundingClientRect().top + window.scrollY - ((bar && bar.offsetHeight) || 0) - 70; window.scrollTo({ top: Math.max(0, y), behavior: 'smooth' }); const f = $('input:not([disabled]),select,textarea', d); if (f && !f.matches('[data-combo]')) setTimeout(() => f.focus({ preventScroll: true }), 350); } return; }
+  const nx = e.target.closest('[data-next]'); if (nx) { const cur = nx.closest('details.sec'); if (cur) cur.open = false; const k = nx.dataset.next; if (k === 'done') { if (window.matchMedia('(max-width: 1100px)').matches) { $('#ePrev').click(); return; } const p = $('#prevHost'); (p || cur).scrollIntoView({ behavior: 'smooth', block: 'start' }); const ib = $('#eIssue'); if (ib) { ib.classList.add('pulse'); setTimeout(() => ib.classList.remove('pulse'), 1600); } return; } const d = $(`details.sec[data-s="${k}"]`); if (d) { d.open = true; const bar = $('.edbar'); const y = d.getBoundingClientRect().top + window.scrollY - ((bar && bar.offsetHeight) || 0) - 70; window.scrollTo({ top: Math.max(0, y), behavior: 'smooth' }); const f = $('input:not([disabled]),select,textarea', d); if (f && !f.matches('[data-combo]')) setTimeout(() => f.focus({ preventScroll: true }), 350); } return; }
   const seg = e.target.closest('[data-co]'); if (seg) { const k = seg.dataset.co; if (k === ST.ed.co) return; const c = ST.settings.co[k]; const old = ST.settings.co[ST.ed.co]; ST.ed.co = k; ST.ed.bankId = c.bank || (c.banks[0] || {}).id || ''; ST.ed.bankId2 = ''; ST.ed.fxCur = c.fxCur || ST.ed.fxCur; if (!ST.ed.preparedBy || ST.ed.preparedBy === old.preparedBy) ST.ed.preparedBy = c.preparedBy || ''; if (!ST.ed.ship.pol || ST.ed.ship.pol === old.fob) { ST.ed.ship.pol = c.fob; ST.ed.ship.polCountry = c.fobCountry || ''; } if (!ST.ed.bookSet && c.book) ST.ed.book = c.book; try { localStorage.setItem('sc.co', k); } catch (er) { } renderEditor(); dirty(); return; }
   const b = e.target.closest('[data-act]'); if (!b) return; const inv = ST.ed, id = b.dataset.id, ix = inv.items.findIndex(i => i.id === id); const act = b.dataset.act;
   if (act === 'fill' || act === 'fillAll') { const c = findCust(inv.billTo.name); if (c) fillFromCustomer(c, act === 'fillAll'); toast('Filled from ' + (c && c.lastNo ? 'last invoice ' + c.lastNo : 'customer file')); return; }
@@ -388,7 +417,7 @@ function startInvoice(o) {
 }
 DL.initDeals({ ST, isAdmin, clean, route: () => route(), shell, openModal, closeModal, confirmBox, toast, errMsg, coShort, statusLabel, verifyBase, findCust, startInvoice, loadScript: (...x) => loadScript(...x), inBook: (...x) => inBook(...x), bookTabs: (...x) => bookTabs(...x), BOOKS: () => BOOKS(), download: (...x) => download(...x), csv: x => csv(x), saveSettingsNow: async () => { const s2 = clean(ST.settings); await F.setDoc(D('meta', 'settings'), s2); } });
 const meaningful = inv => (inv.billTo.name || '').trim() || inv.items.some(i => num(i.price) > 0 || (i.model || '').trim() || (i.desc || '').trim());
-async function saveDraft(force) {
+async function saveDraft(force) { if (ST.pv) { const l = $('#savedLbl'); if (l) l.textContent = 'Preview: not saved'; ST.edDirty = false; return false; }
   clearTimeout(svT); const inv = ST.ed; if (!inv || inv.status !== 'draft') return false;
   if (!meaningful(inv)) { if (force) toast('Nothing to save yet.'); return false; }
   const now = nowIso(); if (!inv.createdBy) { inv.createdBy = ST.user.uid; inv.createdByName = ST.prof.name || ST.prof.username || ST.prof.email || ''; inv.createdAt = now; }
@@ -397,6 +426,10 @@ async function saveDraft(force) {
   try { await F.setDoc(D('invoices', inv.id), payloadOf(inv)); ST.edDirty = false; if (first && ST.view === 'edit' && parseRoute()[0] === 'new') history.replaceState(null, '', '#/edit/' + inv.id); const l2 = $('#savedLbl'); if (l2) l2.textContent = 'Draft saved ' + now.slice(11, 16); return true; }
   catch (e) { const l2 = $('#savedLbl'); if (l2) l2.textContent = 'Not saved'; toast('Could not save: ' + errMsg(e), true); return false; }
 }
+let bfDone = false;
+function backfillStaff() { if (bfDone || !isAdmin() || !ST.ready.i || !ST.ready.c || !ST.users.size) return; bfDone = true;
+  const need = new Map(); ST.invoices.forEach(i => { if (i.status === 'imported' || i.status === 'draft' || !i.createdBy) return; const u = ST.users.get(i.createdBy); if (!u || u.role === 'admin') return; const k = i.customerKey || E.custKey(i.billTo?.name); const c = k && ST.customers.get(k); if (c && !(c.staff || []).includes(i.createdBy)) { if (!need.has(k)) need.set(k, new Set()); need.get(k).add(i.createdBy); } });
+  if (!need.size) return; const b = F.writeBatch(ST.db); need.forEach((s, k) => b.update(D('customers', k), { staff: F.arrayUnion(...s) })); b.commit().catch(e => console.warn('staff backfill', e)); }
 function custFromInv(inv, prev, countInc) {
   const newer = !prev || !prev.lastDate || (inv.date || '') >= prev.lastDate;
   const o = { key: E.custKey(inv.billTo.name), name: inv.billTo.name.trim(), count: F.increment(countInc || 1), updatedAt: nowIso(), books: [...new Set([...(prev && prev.books || []), ...booksOf(inv)])] };
@@ -404,6 +437,7 @@ function custFromInv(inv, prev, countInc) {
   return o;
 }
 async function issueInvoice() {
+  if (ST.pv) return toast('Preview only: nothing is saved. Click "Back to me" to make changes.', true);
   const inv = ST.ed; const S = ST.settings, co = S.co[inv.co]; const T = E.totals(inv);
   const probs = []; if (!(inv.billTo.name || '').trim()) probs.push('the buyer name'); if (!inv.date) probs.push('the date'); if (!(T.total > 0)) probs.push('at least one line with a price'); if (inv.items.some(i => i.kind === 'vehicle' && !(num(i.price) > 0))) probs.push('a price for every vehicle');
   if (probs.length) return toast('Add ' + probs.join(', ') + ' before issuing.', true);
@@ -417,7 +451,7 @@ async function issueInvoice() {
     const year = (inv.date || today()).slice(0, 4); const cid = `${inv.co}_${inv.type}_${year}`; const ckey = (findCust(inv.billTo.name) || {}).id || E.custKey(inv.billTo.name);
     const fin = await F.runTransaction(ST.db, async tx => {
       const cRef = D('counters', cid), uRef = D('customers', ckey), iRef = D('invoices', inv.id);
-      const cs = await tx.get(cRef); const us = await tx.get(uRef); const is = await tx.get(iRef);
+      const staffIss = !isAdmin(); const cs = await tx.get(cRef); const us = staffIss ? null : await tx.get(uRef); const is = await tx.get(iRef);
       if (is.exists() && is.data().status !== 'draft') throw new Error('This invoice has already been issued.');
       let no = (inv.no || '').trim() || custom; let n = null;
       if (!no) { n = (cs.exists() ? cs.data().n || 0 : 0) + 1; no = E.formatNo(S.numbering, { P: co.prefix, T: inv.type, YYYY: year, N: n, CUST: E.normName(inv.billTo.name) }); }
@@ -427,7 +461,8 @@ async function issueInvoice() {
       tx.set(iRef, payloadOf(f2));
       const banks = [f2.bankId, f2.bankId2].filter(Boolean).map(id => co.banks.find(b => b.id === id)).filter(Boolean).map(b => ({ label: b.label || '', bank: b.bank || '', name: b.name || '', acc: b.acc || '', iban: b.iban || '', swift: b.swift || '' }));
       tx.set(D('verify', sg.id), clean({ code: sg.code, co: f2.co, legal: co.legal, type: f2.type, no, date: f2.date, buyer: sf.to, total: T2.total, cur: f2.currency, incoterm: f2.incoterm, place: E.placeOf(f2, co), vins: E.vinsOf(f2), vehicles: f2.items.filter(i => i.kind === 'vehicle').map(v => [E.vTitle(v), v.year].filter(Boolean).join(' ')), fp: sf.fp, seal: sg.seal, banks, status: 'issued', issuedAt: now, by: ST.user.uid, invId: f2.id }));
-      tx.set(uRef, custFromInv(f2, us.exists() ? us.data() : null), { merge: true });
+      if (staffIss) { const co2 = custFromInv(f2, null); co2.books = F.arrayUnion(...booksOf(f2)); co2.staff = F.arrayUnion(ST.user.uid); tx.set(uRef, co2, { merge: true }); }
+      else tx.set(uRef, custFromInv(f2, us.exists() ? us.data() : null), { merge: true });
       return f2;
     });
     ST.invoices.set(fin.id, fin); ST.ed = null; ST.edDirty = false; toast('Issued ' + fin.no);
@@ -437,12 +472,13 @@ async function issueInvoice() {
 }
 
 /* ---------- customers ---------- */
-function viewCustomers() { ST.view = 'customers'; const cb = custBooks(); shell('customers', `<div class="ph"><div><h1>Customers</h1><div class="sub">Built from every issued and imported invoice. Picking a customer on a new invoice fills it from their last one.</div></div></div>${bookTabs(b => [...ST.customers.values()].filter(c => custInBook(c, cb, b)).length)}<div class="panel"><div class="filters"><input type="search" id="cq" placeholder="Search name, country, phone, e-mail…" value="${esc(ST.cq)}"></div><div id="custBody"></div></div>`); $('#cq').addEventListener('input', e => { ST.cq = e.target.value; drawCustomers(); }); drawCustomers(); }
+function viewCustomers() { ST.view = 'customers'; const cb = custBooks(); shell('customers', `<div class="ph"><div><h1>Customers</h1><div class="sub">${isAdmin() ? 'Built from every issued and imported invoice.' : 'Your customers: the ones you have issued invoices to.'} Picking a customer on a new invoice fills it from their last one.</div></div></div>${bookTabs(b => [...ST.customers.values()].filter(c => custInBook(c, cb, b)).length)}<div class="panel"><div class="filters"><input type="search" id="cq" placeholder="Search name, country, phone, e-mail…" value="${esc(ST.cq)}"></div><div id="custBody"></div></div>`); $('#cq').addEventListener('input', e => { ST.cq = e.target.value; drawCustomers(); }); drawCustomers(); }
 function drawCustomers() {
+  const myCnt = {}; if (!isAdmin()) ST.invoices.forEach(i => { if (i.status !== 'draft') { const k = i.customerKey || E.custKey(i.billTo?.name); myCnt[k] = (myCnt[k] || 0) + 1; } });
   const host = $('#custBody'); if (!host) return; const q = ST.cq.trim().toUpperCase(); const cb = custBooks();
   const rows = [...ST.customers.values()].filter(c => custInBook(c, cb)).filter(c => !q || [c.name, c.company, c.country, c.phone, c.email, c.ship?.pod].join(' ').toUpperCase().includes(q)).sort((a, b) => String(b.lastDate || '').localeCompare(String(a.lastDate || '')) || String(a.name).localeCompare(b.name));
   if (!rows.length) { host.innerHTML = `<div class="empty"><b>${ST.customers.size ? 'No match' : 'No customers yet'}</b>${ST.customers.size ? '' : 'Customers appear when an invoice is issued or old invoices are imported.'}</div>`; return; }
-  host.innerHTML = `<div class="stats"><span><b>${rows.length}</b> customers</span></div><div class="scroll"><table class="tbl"><thead><tr><th>Customer</th><th>Country</th><th class="hm">Phone</th><th class="hm">E-mail</th><th class="n">Invoices</th><th>Last invoice</th></tr></thead><tbody>${rows.slice(0, 600).map(c => `<tr class="click" data-go="#/cust/${esc(c.id)}"><td><a href="#/cust/${esc(c.id)}"><b>${esc(c.name)}</b></a>${c.company ? `<br><small>${esc(c.company)}</small>` : ''}</td><td>${esc(c.country || '')}${c.ship?.pod ? `<br><small>${esc(c.ship.pod)}</small>` : ''}</td><td class="hm">${esc(c.phone || '')}</td><td class="hm">${esc(c.email || '')}</td><td class="n">${esc(c.count || 0)}</td><td><span class="mono">${esc(c.lastNo || '')}</span><br><small>${esc(ddmmyyyy(c.lastDate))}</small></td></tr>`).join('')}</tbody></table></div>`;
+  host.innerHTML = `<div class="stats"><span><b>${rows.length}</b> customers</span></div><div class="scroll"><table class="tbl"><thead><tr><th>Customer</th><th>Country</th><th class="hm">Phone</th><th class="hm">E-mail</th><th class="n">Invoices</th><th>Last invoice</th></tr></thead><tbody>${rows.slice(0, 600).map(c => `<tr class="click" data-go="#/cust/${esc(c.id)}"><td><a href="#/cust/${esc(c.id)}"><b>${esc(c.name)}</b></a>${c.company ? `<br><small>${esc(c.company)}</small>` : ''}</td><td>${esc(c.country || '')}${c.ship?.pod ? `<br><small>${esc(c.ship.pod)}</small>` : ''}</td><td class="hm">${esc(c.phone || '')}</td><td class="hm">${esc(c.email || '')}</td><td class="n">${esc(isAdmin() ? (c.count || 0) : (myCnt[c.id] || 0))}</td><td><span class="mono">${esc(c.lastNo || '')}</span><br><small>${esc(ddmmyyyy(c.lastDate))}</small></td></tr>`).join('')}</tbody></table></div>`;
 }
 function viewCustomer(key) {
   ST.view = 'cust'; const c = ST.customers.get(key);
@@ -568,14 +604,14 @@ async function runImport() {
 function viewStaff() {
   ST.view = 'staff'; const me = ST.user.uid; const users = [...ST.users.values()].sort((a, b) => (a.role === 'admin' ? 0 : 1) - (b.role === 'admin' ? 0 : 1) || String(a.name).localeCompare(b.name));
   const counts = {}; ST.invoices.forEach(i => { if (i.status !== 'imported') counts[i.createdBy] = (counts[i.createdBy] || 0) + 1; });
-  shell('staff', `<div class="ph"><div><h1>Staff & logins</h1><div class="sub">Staff can make drafts, issue invoices and see only their own. Admins see everything.</div></div></div>
+  shell('staff', `<div class="ph"><div><h1>Staff & logins</h1><div class="sub">Staff start fresh: they see only the invoices, enquiries and customers they made themselves, and the available cars without suppliers or buying prices. Admins see everything. Use <b>See what they see</b> to look through their eyes.</div></div></div>
   <div class="detail"><div class="dcard"><h3 style="margin-top:0">Add a login</h3><form id="nf" class="sgrid" style="padding:0"><label class="f w2"><span>Name</span><input name="n" required></label><label class="f w2"><span>Username (or a real e-mail)</span><input name="u" required autocomplete="off" placeholder="sarim"></label><label class="f w2"><span>Password (at least 8 characters)</span><input name="p" type="text" minlength="8" required autocomplete="off"></label><label class="f w2"><span>Role</span><select name="r"><option value="staff">Staff</option><option value="admin">Admin</option></select></label><div class="w2"><button class="btn pri" type="submit">Create login</button></div></form><p class="hint">Staff sign in with the username and password. With a real e-mail they can also reset their own password.</p></div>
-  <div class="panel"><div class="scroll"><table class="tbl"><thead><tr><th>Name</th><th>Sign-in</th><th>Role</th><th class="n">Invoices made</th><th>Status</th><th></th></tr></thead><tbody>${users.map(u => `<tr><td><b>${esc(u.name || '—')}</b>${u.id === me ? ' <small>(you)</small>' : ''}</td><td class="mono"><small>${esc(u.username || u.email || '')}</small></td><td>${u.role === 'admin' ? 'Admin' : 'Staff'}</td><td class="n">${counts[u.id] || 0}</td><td>${u.active ? '<span class="chip issued">Active</span>' : '<span class="chip void">Off</span>'}</td><td>${u.id === me ? '' : `<div class="acts" style="margin:0"><button class="btn sm" data-ur="${esc(u.id)}">${u.role === 'admin' ? 'Make staff' : 'Make admin'}</button><button class="btn sm ${u.active ? 'danger' : ''}" data-ua="${esc(u.id)}">${u.active ? 'Switch off' : 'Switch on'}</button></div>`}</td></tr>`).join('')}</tbody></table></div></div></div>`);
+  <div class="panel"><div class="scroll"><table class="tbl"><thead><tr><th>Name</th><th>Sign-in</th><th>Role</th><th class="n">Invoices made</th><th>Status</th><th></th></tr></thead><tbody>${users.map(u => `<tr><td><b>${esc(u.name || '—')}</b>${u.id === me ? ' <small>(you)</small>' : ''}</td><td class="mono"><small>${esc(u.username || u.email || '')}</small></td><td>${u.role === 'admin' ? 'Admin' : 'Staff'}</td><td class="n">${counts[u.id] || 0}</td><td>${u.active ? '<span class="chip issued">Active</span>' : '<span class="chip void">Off</span>'}</td><td>${u.id === me ? '' : `<div class="acts" style="margin:0">${u.role === 'admin' ? '' : `<button class="btn sm" data-pv="${esc(u.id)}">See what they see</button><button class="btn sm" data-uinv="${esc(u.id)}">Their invoices</button>`}<button class="btn sm" data-ur="${esc(u.id)}">${u.role === 'admin' ? 'Make staff' : 'Make admin'}</button><button class="btn sm ${u.active ? 'danger' : ''}" data-ua="${esc(u.id)}">${u.active ? 'Switch off' : 'Switch on'}</button></div>`}</td></tr>`).join('')}</tbody></table></div></div></div>`);
   $('#nf').onsubmit = async e => { e.preventDefault(); const fd = new FormData(e.target); const name = String(fd.get('n')).trim(), u = String(fd.get('u')).trim(), pw = String(fd.get('p')), role = String(fd.get('r')); const isEmail = u.includes('@'); if (!isEmail && !/^[a-z0-9._-]{3,30}$/i.test(u)) return toast('Username: 3–30 letters, numbers, dot, dash or underscore.', true); if (pw.length < 8) return toast('Password: at least 8 characters.', true);
     const email = isEmail ? u.toLowerCase() : `${u.toLowerCase()}@${LOGIN_DOMAIN}`; const b = $('#nf button'); b.disabled = true;
     let sec; try { sec = F.initializeApp(ST.cfg, 'sec' + Date.now()); const sa = F.getAuth(sec); if (ST.emu) F.connectAuthEmulator(sa, 'http://127.0.0.1:9099', { disableWarnings: true }); const cred = await F.createUserWithEmailAndPassword(sa, email, pw); await F.setDoc(D('users', cred.user.uid), { name, username: isEmail ? '' : u.toLowerCase(), email, role, active: true, createdAt: nowIso(), createdBy: ST.user.uid }); await F.signOut(sa); toast(`Login created. ${name} signs in with “${isEmail ? email : u.toLowerCase()}”.`); }
     catch (er) { toast(errMsg(er), true); b.disabled = false; } finally { if (sec) F.deleteApp(sec).catch(() => 0); } };
-  $('#main').onclick = async e => { const r = e.target.closest('[data-ur]'), a = e.target.closest('[data-ua]'); try { if (r) { const u = ST.users.get(r.dataset.ur); await F.updateDoc(D('users', u.id), { role: u.role === 'admin' ? 'staff' : 'admin' }); } if (a) { const u = ST.users.get(a.dataset.ua); await F.updateDoc(D('users', u.id), { active: !u.active }); toast(u.active ? u.name + ' can no longer sign in' : u.name + ' can sign in again'); } } catch (er) { toast(errMsg(er), true); } };
+  $('#main').onclick = async e => { const pv = e.target.closest('[data-pv]'); if (pv) return pvStart(pv.dataset.pv); const ui = e.target.closest('[data-uinv]'); if (ui) { ST.f = { q: '', co: '', status: '', stage: '', by: ui.dataset.uinv, from: '', to: '' }; ST.book = 'all'; location.hash = '#/invoices'; return; } const r = e.target.closest('[data-ur]'), a = e.target.closest('[data-ua]'); try { if (r) { const u = ST.users.get(r.dataset.ur); await F.updateDoc(D('users', u.id), { role: u.role === 'admin' ? 'staff' : 'admin' }); } if (a) { const u = ST.users.get(a.dataset.ua); await F.updateDoc(D('users', u.id), { active: !u.active }); toast(u.active ? u.name + ' can no longer sign in' : u.name + ' can sign in again'); } } catch (er) { toast(errMsg(er), true); } };
 }
 
 /* ---------- settings (admin) ---------- */
@@ -598,7 +634,7 @@ async function viewSettings() {
     const year = today().slice(0, 4); let counters = {}; try { const snap = await F.getDocs(F.collection(ST.db, 'counters')); snap.forEach(d => counters[d.id] = d.data().n || 0); } catch (e) { }
     body = `<div class="sgrid"><label class="f w2"><span>Number pattern</span><input data-s="numbering" value="${esc(S.numbering)}"></label><p class="hint w2">{P} company prefix · {T} type (PI, CI, SI, TI, QT) · {YYYY} or {YY} year · {N4} running number with 4 digits ({N3}, {N5}…). Example now: <b class="mono">${esc(E.formatNo(S.numbering, { P: S.co[keys[0]].prefix, T: 'PI', YYYY: year, N: 1 }))}</b>. Each company, type and year counts on its own.</p>
     <h3>Customer books</h3>${BOOKS().map((b, i) => `<label class="f"><span>Name of book ${i + 1}</span><input data-s="books.${i}.name" value="${esc(b.name)}"></label>`).join('')}<p class="hint w2">Invoices and customers are kept in these two books and shown on separate tabs, like your two folders.</p>
-    <label class="f w2"><span>Public address for QR codes</span><input data-s="verifyUrl" value="${esc(S.verifyUrl)}" placeholder="${esc(location.origin + '/')}"></label><p class="hint w2">The QR on every issued invoice opens this address. Use your own domain once it is set up, e.g. https://cars.siamintl.ae/</p>
+    <label class="f w2"><span>Public address (QR codes and shared links)</span><input data-s="verifyUrl" value="${esc(S.verifyUrl)}" placeholder="https://invoice.siamintl.ae/"></label><p class="hint w2">The QR on every issued invoice opens this address. Use your own domain once it is set up, e.g. https://cars.siamintl.ae/</p>
     <h3>Next numbers for ${year}</h3>${keys.map(k => Object.keys(E.DOCS).map(t => { const id = `${k}_${t}_${year}`; return `<label class="f"><span>${esc(S.co[k].short)} · ${esc(E.DOCS[t].t)} — next</span><input type="number" min="1" data-ctr="${id}" data-co="${k}" data-t="${t}" value="${(counters[id] || 0) + 1}"></label>`; }).join('')).join('')}
     <p class="hint w2">Changing a next number takes effect straight away. Use it to continue from your old numbering.</p></div>`; }
   else if (tab === 'security') body = `<div class="sgrid"><p class="w2" style="margin:0">The passphrase signs every invoice. Each security code, seal and dot pattern comes from the invoice's number, date, buyer, total, VINs and lines together with this passphrase, and is registered for the public QR check.</p><ul class="hint w2" style="font-size:14px"><li>Set it once. If you change it later, old invoices still verify through the QR check, which reads the register.</li><li>Staff never type it; the app uses it when they press Issue.</li></ul>
@@ -631,7 +667,7 @@ function download(name, text, type = 'application/json') { const a = document.cr
 
 /* ---------- public verify ---------- */
 async function viewVerify(code) {
-  ST.view = 'verify'; const back = ST.prof ? '<a class="linkbtn" href="#/invoices" style="color:#c9ccd2">← Back to SIAM Cars</a>' : '';
+  ST.view = 'verify'; const back = ST.prof ? '<a class="linkbtn" href="#/invoices" style="color:#c9ccd2">← Back to SIAM Invoice Portal</a>' : '';
   const id = String(code || '').toUpperCase().replace(/[^0-9A-Z]/g, '');
   if (!id) { root().innerHTML = `<div class="vpage"><div class="vcard"><div class="vtop"><div class="who">Document check</div><div class="res"><span>Is this invoice genuine?</span></div></div><div class="vbody"><p style="margin-top:0">Scan the QR code on the invoice with your phone camera, or type the security code printed on it.</p><form id="vf" class="imgrow"><input id="vcode" class="mono" placeholder="XXXX-XXXX-XXXX" style="flex:1;min-width:200px;text-transform:uppercase" autocomplete="off"><button class="btn pri">Check</button></form><div class="vfoot">${back}</div></div></div></div>`; $('#vf').onsubmit = e => { e.preventDefault(); location.hash = '#/v/' + $('#vcode').value.trim(); }; return; }
   root().innerHTML = `<div class="vpage"><div class="vcard"><div class="vbody">Checking…</div></div></div>`;
@@ -644,9 +680,10 @@ async function viewVerify(code) {
   <div class="kv"><b>Document</b><span>${esc((E.DOCS[v.type] || {}).t || v.type)} <b class="mono" style="color:var(--ink)">${esc(v.no)}</b></span><b>Date</b><span>${esc(ddmmyyyy(v.date))}</span><b>Buyer</b><span>${esc(v.buyer || '—')}</span><b>Total</b><span><b style="color:var(--ink)">${esc(v.cur)} ${fmt(v.total, v.cur)}</b> ${esc(v.incoterm || '')} ${esc(v.place || '')}</span>${(v.vehicles || []).length ? `<b>Vehicles</b><span>${v.vehicles.map(esc).join('<br>')}</span>` : ''}${(v.vins || []).length ? `<b>VIN</b><span class="mono">${v.vins.map(esc).join('<br>')}</span>` : ''}<b>Security code</b><span class="mono">${esc(v.code)}</span></div>
   ${ok && (v.banks || []).length ? `<div class="vbank"><h4>Pay only to ${v.banks.length > 1 ? 'these accounts' : 'this account'}</h4>${v.banks.map(b => `<div style="margin-bottom:6px"><b>${esc(b.bank)}</b>${b.label ? ` <small>· ${esc(b.label)}</small>` : ''}<br>${esc(b.name)}<br><span class="mono">${esc(b.iban || b.acc)}</span>${b.swift ? ` <span class="mono">· ${esc(b.swift)}</span>` : ''}</div>`).join('')}<small>If anyone asks you to pay to a different account, do not pay and call ${esc(co.phone || 'the seller')}.</small></div>` : ''}
   ${!ok ? `<p style="color:var(--bad);font-weight:600">${v.status === 'void' ? 'This invoice was cancelled by the seller. Do not pay against it.' : 'The seller changed this invoice and issued it again with a new code. Ask the seller for the current version.'}</p>` : ''}
-  <div class="vseal">${E.sealSVG(raw, 'big')}<div><b>Seal and dot pattern on the genuine paper</b><br>${E.dotsSVG(raw, 'dots', 'width:200px;height:14px;display:block;margin-top:6px')}<small class="hint">The seal and dots on your copy must look exactly like these.</small></div></div>
+  <div class="vseal">${E.sealSVG(raw, 'big')}<div><b>Seal and dot pattern on the genuine paper</b><br>${E.dotsSVG(raw, 'dots', 'width:100%;max-width:200px;height:auto;aspect-ratio:200/14;display:block;margin-top:6px')}<small class="hint">The seal and dots on your copy must look exactly like these.</small></div></div>
   <div class="vfoot">${co.phone ? 'Questions: ' + esc(co.phone) + (co.email ? ' · ' + esc(co.email) : '') + '<br>' : ''}<a class="linkbtn" href="#/v/">Check another code</a> ${back}</div></div></div></div>`;
 }
 
+initShare({ ST, F, loadScript: (...x) => loadScript(...x), toast, openModal, errMsg, clean, assetSrc, printInv, verifyBase });
 window.SC = { ST, E, printInv };
 if (!window.__noBoot) { window.__booted = 1; boot(); }

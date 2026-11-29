@@ -1,5 +1,7 @@
-/* SIAM Cars — deals (payment → supplier → loading → documents), enquiries, supplier stock, dashboard, statements. */
-import * as F from '../vendor/firebase.js';
+/* SIAM Invoice Portal — deals (payment → supplier → loading → documents), enquiries, supplier stock, dashboard, statements. */
+import * as F0 from '../vendor/firebase.js';
+import { guardF } from './guard.js';
+const F = guardF(F0, () => !!(C && C.ST && C.ST.pv));
 import * as E from './engine.js';
 const { $, $$, esc, num, fmt, ddmmyyyy, today, clone, uid, r2 } = E;
 let C, ST;

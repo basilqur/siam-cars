@@ -173,3 +173,39 @@ git push
 
 ### Version 2.4.2
 - Wide logos (like the SIAM INTERNATIONAL wordmark) now get up to 42 mm of width in the invoice header instead of being squeezed into a 23 mm square. Square and round logos look the same as before.
+
+### Version 2.5: staff start fresh, and "Preview as"
+**What staff see**
+- Invoices: only the drafts and invoices they made. No old or imported invoices, nothing made by others.
+- Customers: only customers they have issued an invoice to. The customer picker starts empty. Old customers stay hidden, even if a staff member opens the database directly (the rules block it).
+- Enquiries and Vehicles: only their own.
+- Available cars: the stock list without supplier names, buying costs or deposits.
+- Not shown at all: Suppliers, Bank accounts, Import, Staff & logins, Settings, and costs and profit on deals.
+- If a staff member invoices a customer you already have, the customer is added to their list from then on, and that customer's details are updated from the new invoice, the same as when you issue one.
+
+**For the admin**
+- **Preview as** (left menu, above your name) or **See what they see** (Staff & logins) shows the app exactly as that staff member sees it. A yellow bar reminds you it's a preview. Nothing can be saved or issued until you click **Back to me**.
+- **Their invoices** (Staff & logins) opens the invoice list filtered to that person.
+- Customers that staff already invoiced before this version are linked to them automatically the first time the admin opens the app.
+
+**Install:** this version changes the database rules, so run `firebase deploy --only firestore:rules` as well as pushing to GitHub.
+
+### Version 2.6: phones and tablets
+- Works on iPhone, Android phones and tablets. Phones get a top bar with a menu button and a bottom tab bar: Today, Invoices, **+ New**, Customers, More. **More** opens the full menu (Enquiries, Vehicles, stock, admin pages, Preview as).
+- Tables (invoices, customers, vehicles, stock, staff…) turn into easy-to-read cards on a phone.
+- Invoice form on a phone: **Print / Save / Issue** sit at the bottom of the screen, **Preview** (top right) opens the invoice full screen, and "Done" in the last section opens the preview too. Typing never zooms the page.
+- Pop-ups (confirm, payments, enquiries…) slide up from the bottom.
+- **Add it to the home screen** to use it like an app, with the SIAM icon:
+  - iPhone: open the site in **Safari** → Share button → **Add to Home Screen**.
+  - Android: open it in **Chrome** → ⋮ menu → **Add to Home screen** / **Install app**.
+  - Sign in once inside the home-screen app; it stays signed in.
+- No rules change in this version.
+
+### Version 2.7: SIAM Invoice Portal, send from the phone, invoice.siamintl.ae
+- Renamed to **SIAM Invoice Portal** (tab title, menu, sign-in screen, home-screen icon "SIAM Invoices").
+- **Send / share** on every issued invoice:
+  - **Share PDF** (phone): makes a real PDF and opens the share menu (WhatsApp, Mail, Files). On a computer: **Download PDF**.
+  - **Send a link**: a private link `invoice.siamintl.ae/i/XXXXXXXXXXXX`. WhatsApp shows it as a card with the company, invoice number, buyer and total. The customer taps it, sees the full invoice marked *Genuine*, and can download the PDF. You see **how many times it was opened and when**, and you can **switch it off** at any time. If the invoice is voided, the link says VOID.
+  - If the buyer has a phone number, there's a one-tap **WhatsApp to +…** button.
+- **invoice.siamintl.ae** runs through a Cloudflare Worker, like erp.siamintl.ae. The code is in `cloudflare/worker.js`.
+- **Rules changed**: run `firebase deploy --only firestore:rules` (and push for hosting).
