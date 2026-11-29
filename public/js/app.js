@@ -268,24 +268,22 @@ function docSec(inv, co, doc, a) {
   const bankOpts = [['', '— No bank details —'], ...co.banks.map(b => [b.id, b.label || b.bank])]; const r = optRow();
   r.add('bank2', 'Second bank account', !!inv.bankId2, fld('Second bank account', 'bankId2', { sel: [['', '— None —'], ...co.banks.map(b => [b.id, b.label || b.bank])] }));
   r.add('fx', 'Exchange rate', num(inv.fxRate) > 0, fld('Exchange rate', 'fxRate', { type: 'number', ph: 'e.g. 34.40' }) + fld('Show equivalent in', 'fxCur', { sel: Object.keys(E.CUR) }));
-  if (doc.valid) r.add('valid', 'Validity', num(inv.validDays) !== 14, fld('Valid for (days)', 'validDays', { type: 'number' }));
-  r.add('prep', 'Prepared by', !!String(inv.preparedBy || '').trim(), fld('Prepared by', 'preparedBy'));
   r.add('ref', 'Your reference / PO', !!String(inv.ref || '').trim(), fld('Your reference / PO', 'ref'));
   r.add('branch', 'Sales / branch', !!String(inv.branch || '').trim(), fld('Sales / branch', 'branch'));
   r.add('mark', 'Mark as COPY', inv.mark === 'COPY', fld('Copy mark', 'mark', { sel: ['ORIGINAL', 'COPY'] }));
   return `<div class="grid">${fld('Document type', 'type', { sel: Object.entries(E.DOCS).map(([k, v]) => [k, v.t]) })}${fld('Date', 'date', { type: 'date' })}
     ${fld('Currency', 'currency', { sel: Object.keys(E.CUR) })}${fld('Incoterm', 'incoterm', { sel: E.INCO })}
     ${fld('Bank account', 'bankId', { sel: bankOpts })}${fld('Book', 'book', { sel: BOOKS().map(b => [b.id, b.name]) })}
+    ${doc.valid ? fld('Valid for (days)', 'validDays', { type: 'number' }) : ''}${fld('Prepared by', 'preparedBy', { cls: doc.valid ? '' : 'w2' })}
     ${r.html()}</div>${nextBtn('doc')}`;
 }
 function billSec(inv, cm) {
   const r = optRow(); const b = inv.billTo;
-  r.add('company', 'Company', !!String(b.company || '').trim(), fld('Company', 'billTo.company'));
   r.add('contact', 'Contact person', !!String(b.contact || '').trim(), fld('Contact person', 'billTo.contact'));
   r.add('tax', 'Tax ID / TRN', !!String(b.taxId || '').trim(), fld('Buyer tax ID / TRN', 'billTo.taxId'));
   return `<div class="grid">${fld('Buyer name', 'billTo.name', { cls: 'w2', combo: 'cust', ph: 'Type or pick a customer' })}</div>
     ${cm && cm.lastInvId !== inv.id ? `<div class="fillbar"><span>Customer on file · last invoice ${esc(cm.lastNo || '')} ${cm.lastDate ? 'on ' + esc(ddmmyyyy(cm.lastDate)) : ''}</span><button class="btn sm" data-act="fill">Fill details</button>${(cm.lastItems || []).length ? '<button class="btn sm" data-act="fillAll">Fill details + vehicles</button>' : ''}</div>` : ''}
-    <div class="grid">${fld('Address', 'billTo.addr', { ta: 1, cls: 'w2' })}${fld('Country', 'billTo.country', { combo: 'country' })}${fld('Phone', 'billTo.phone')}${fld('E-mail', 'billTo.email', { cls: 'w2' })}
+    <div class="grid">${fld('Company', 'billTo.company', { cls: 'w2' })}${fld('Address', 'billTo.addr', { ta: 1, cls: 'w2' })}${fld('Country', 'billTo.country', { combo: 'country' })}${fld('Phone', 'billTo.phone')}${fld('E-mail', 'billTo.email', { cls: 'w2' })}
     ${r.html()}
     <div class="w2">${ck('Consignee is the same as the buyer', 'cons.same')}</div>
     ${inv.cons.same ? '' : fld('Consignee name', 'cons.name', { cls: 'w2' }) + fld('Consignee address', 'cons.addr', { ta: 1, cls: 'w2' }) + fld('Consignee phone', 'cons.phone', { cls: 'w2' })}
@@ -293,25 +291,25 @@ function billSec(inv, cm) {
 }
 function shipSec(inv) {
   const sh = inv.ship; const r = optRow();
-  r.add('freight', 'Freight prepaid / collect', !!sh.freight, fld('Freight', 'ship.freight', { sel: ['', 'Prepaid', 'Collect'] }));
   r.add('vessel', 'Vessel / voyage', !!String(sh.vessel || '').trim(), fld('Vessel / voyage', 'ship.vessel'));
   r.add('etd', 'ETD', !!sh.etd, fld('ETD', 'ship.etd', { type: 'date' }));
   r.add('bl', 'B/L number', !!String(sh.bl || '').trim(), fld('B/L number', 'ship.bl'));
-  r.add('pay', 'Payment method', !!String(sh.pay || '').trim() && sh.pay !== 'T.T. (Telegraphic Transfer)', fld('Payment by', 'ship.pay', { combo: 'pay' }));
   return `<div class="grid">${fld('Loading country', 'ship.polCountry', { combo: 'country' })}${fld('Port of loading', 'ship.pol', { combo: 'port', from: '#f-ship-polCountry' })}
     ${fld('Destination country', 'ship.dest', { combo: 'country' })}${fld('Port of discharge', 'ship.pod', { combo: 'port', from: '#f-ship-dest' })}
     ${fld('Shipped by', 'ship.by', { combo: 'by' })}${fld('Transit time', 'ship.transit', { ph: '70 days' })}
+    ${fld('Freight', 'ship.freight', { sel: ['', 'Prepaid', 'Collect'] })}${fld('Payment method', 'ship.pay', { combo: 'pay' })}
     ${r.html()}</div>${nextBtn('ship')}`;
 }
 function paySec(inv, doc) {
   const r = optRow();
-  r.add('adv', 'Advance already received', num(inv.advance) > 0, fld('Advance already received', 'advance', { type: 'number' }));
+  const adv = num(inv.advance) > 0 || ST.edShow.has('adv');
   r.add('vat', 'VAT', num(inv.vatRate) > 0 || !!doc.vat, fld('VAT %', 'vatRate', { type: 'number' }));
   r.add('remarks', 'Remarks', !!String(inv.remarks || '').trim(), fld('Remarks (printed under payment terms)', 'remarks', { ta: 1, cls: 'w2', rows: 2 }));
   return `<div class="grid"><label class="f w2"><span>Payment terms</span><select id="termsPick"><option value="">Choose a common wording…</option>${E.TERMS.map(t => `<option>${esc(t)}</option>`).join('')}</select></label>
     ${fld('', 'terms', { ta: 1, cls: 'w2', rows: 2 })}
+    <label class="f"><span>Advance already received?</span><select id="advPick"><option value="no" ${adv ? '' : 'selected'}>No</option><option value="yes" ${adv ? 'selected' : ''}>Yes</option></select></label>${adv ? fld(`Amount received (${inv.currency})`, 'advance', { type: 'number', ph: '0.00' }) : '<span></span>'}
     ${r.html()}
-    <div class="w2">${ck('Apply company stamp & signature (added when issued)', 'stamp')}${doc.sign ? ck('Show buyer acceptance signature box', 'buyerSign') : ''}</div></div>${nextBtn('pay')}`;
+    <div class="w2">${ck('Apply company stamp & signature (added when issued)', 'stamp')}${doc.sign ? ck('Show buyer acceptance signature box', 'buyerSign') : ''}</div></div>${nextBtn('notes')}`;
 }
 function renderEditor() {
   initCombos();
@@ -330,7 +328,7 @@ function renderEditor() {
     sec('items', 'Vehicles, accessories & charges', `<span id="sumItems">${esc(inv.currency)} ${fmt(T.total, inv.currency)}</span>`, `<div class="items">${E.ordered(inv).map(itemCard).join('') || '<p class="hint" style="padding:0 4px">No lines yet.</p>'}</div>
     <div class="addrow"><button class="btn sm" data-act="addVeh">+ Vehicle</button><button class="btn sm" data-act="addAcc">+ Accessory</button><button class="btn sm" data-act="addChg" data-desc="Freight / shipping to destination port">+ Freight</button><button class="btn sm" data-act="addChg" data-desc="Marine insurance">+ Insurance</button><button class="btn sm" data-act="addChg">+ Other charge</button><button class="btn sm" data-act="addDisc">+ Discount</button></div>${nextBtn('items')}`) +
     sec('pay', 'Payment', esc((inv.terms || '').slice(0, 40)), paySec(inv, doc)) +
-    sec('notes', 'Terms & notes', `${E.notesFor(inv, S).length} printed`, `<div class="grid"><div class="w2">${S.notes.filter(n => !n.only || n.only.includes(inv.type)).map(n => `<label class="chk"><input type="checkbox" data-note="${esc(n.id)}" ${(inv.notes[n.id] ?? !!n.d) ? 'checked' : ''}><span><b>${esc(n.t)}</b></span></label>`).join('')}${a ? '<p class="hint">Change the wording in Settings → Notes.</p>' : ''}</div></div>${nextBtn('notes')}`);
+    sec('notes', 'Terms & notes', `${E.notesFor(inv, S).length} printed`, `<div class="grid"><div class="w2">${S.notes.filter(n => !n.only || n.only.includes(inv.type)).map(n => `<label class="chk"><input type="checkbox" data-note="${esc(n.id)}" ${(inv.notes[n.id] ?? !!n.d) ? 'checked' : ''}><span><b>${esc(n.t)}</b></span></label>`).join('')}${a ? '<p class="hint">Change the wording in Settings → Notes.</p>' : ''}</div></div>`);
   refreshCustList(); if (keep) window.scrollTo(0, keep); if (fsel) { const el = $(fsel, ed); if (el) { window.__noComboOpen = 1; el.focus(); window.__noComboOpen = 0; try { const L = String(el.value).length; el.setSelectionRange(L, L); } catch (er) { } } }
 }
 let pvT; function preview() { clearTimeout(pvT); pvT = setTimeout(() => { const h = $('#prevHost'); if (!h || !ST.ed) return; const s = Math.min(1, (h.clientWidth - 4) / E.PW); E.renderInto(h, ST.ed, s > 0 ? s : 0.6); }, 160); }
@@ -338,6 +336,7 @@ let svT; function dirty() { ST.edDirty = true; const l = $('#savedLbl'); if (l) 
 const RERENDER = new Set(['type', 'cons.same', 'notify.on', 'currency', 'bankId', 'fxRate', 'billTo.name']);
 function onEdInput(e) {
   const t = e.target; const inv = ST.ed; if (!inv) return;
+  if (t.id === 'advPick') { if (t.value === 'yes') { ST.edShow.add('adv'); renderEditor(); const a = $('[data-b="advance"]'); if (a) a.focus(); } else { ST.edShow.delete('adv'); inv.advance = ''; renderEditor(); dirty(); } return; }
   if (t.id === 'termsPick') { if (t.value) { inv.terms = t.value; const ta = $('[data-b="terms"]'); if (ta) ta.value = t.value; t.value = ''; dirty(); } return; }
   if (t.dataset.b) { setP(inv, t.dataset.b, t.type === 'checkbox' ? t.checked : t.value); if (t.dataset.b === 'book') inv.bookSet = true; if (t.dataset.b === 'billTo.name') { const s = $('#sumBill'); } if (RERENDER.has(t.dataset.b) && t.dataset.b !== 'billTo.name') renderEditor(); dirty(); return; }
   if (t.dataset.units) { const it = inv.items.find(i => i.id === t.dataset.units); if (!it) return; it.units = E.parseUnits(t.value); it.vin = it.units.map(u => u.vin).filter(Boolean).join('\n'); it.engineNo = it.units.map(u => u.eng).filter(Boolean).join('\n'); const c = $(`[data-ucount="${it.id}"]`); if (c) c.outerHTML = unitCount(it); dirty(); return; }
@@ -364,7 +363,7 @@ function onEdClick(e) {
   else return;
   renderEditor(); dirty();
 }
-const ADDF = { bank2: 'bankId2', fx: 'fxRate', valid: 'validDays', prep: 'preparedBy', ref: 'ref', branch: 'branch', mark: 'mark', company: 'billTo.company', contact: 'billTo.contact', tax: 'billTo.taxId', freight: 'ship.freight', vessel: 'ship.vessel', etd: 'ship.etd', bl: 'ship.bl', pay: 'ship.pay', adv: 'advance', vat: 'vatRate', remarks: 'remarks' };
+const ADDF = { bank2: 'bankId2', fx: 'fxRate', ref: 'ref', branch: 'branch', mark: 'mark', contact: 'billTo.contact', tax: 'billTo.taxId', vessel: 'ship.vessel', etd: 'ship.etd', bl: 'ship.bl', vat: 'vatRate', remarks: 'remarks' };
 function focusAdded(k) { let el; if (k.startsWith('v:')) { const [, id, f] = k.split(':'); el = $(`[data-i="${id}"][data-f="${f}"]`); } else el = $(`[data-b="${ADDF[k]}"]`); if (el) { if (k === 'mark') { ST.ed.mark = 'COPY'; el.value = 'COPY'; dirty(); } el.focus(); } }
 function fillFromCustomer(c, withItems, silent) {
   const inv = ST.ed; inv.billTo = { name: c.name || inv.billTo.name, company: c.company || '', contact: c.contact || '', addr: c.addr || '', country: c.country || '', phone: c.phone || '', email: c.email || '', taxId: c.taxId || '' };

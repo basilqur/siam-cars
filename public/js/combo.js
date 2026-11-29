@@ -28,7 +28,11 @@
   function close() { if (pop) pop.hidden = true; if (cur) cur.setAttribute('aria-expanded', 'false'); cur = null; }
   function pick(i) { const o = items[i]; if (!o || !cur) return; const inp = cur; inp.value = o.v; close(); inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true })); if (o.after) o.after(inp); }
   document.addEventListener('focusin', e => { const t = e.target; if (window.__noComboOpen) return; if (t.matches && t.matches('input[data-combo]')) { t.setAttribute('autocomplete', 'off'); open(t); if (t.value) { t._selNext = 1; setTimeout(() => { if (document.activeElement === t) try { t.select(); } catch (er) { } }, 0); } } });
-  document.addEventListener('mousedown', e => { const t = e.target; if (t.matches && t.matches('input[data-combo]') && t === document.activeElement && (!pop || pop.hidden)) open(t); });
+  document.addEventListener('mousedown', e => { const t = e.target; const isOpen = pop && !pop.hidden && cur;
+    if (isOpen && pop.contains(t)) return;
+    if (t.matches && t.matches('input[data-combo]') && t === document.activeElement) { if (isOpen) close(); else open(t); return; }
+    if (isOpen) { const lab = t.closest && t.closest('label'); const own = lab && lab.contains(cur); close(); if (own) e.preventDefault(); } }, true);
+  document.addEventListener('touchstart', e => { if (pop && !pop.hidden && cur && !pop.contains(e.target) && e.target !== cur) close(); }, { passive: true, capture: true });
   document.addEventListener('mouseup', e => { const t = e.target; if (t && t._selNext) { t._selNext = 0; if (document.activeElement === t && t.selectionStart === t.selectionEnd) { e.preventDefault(); try { t.select(); } catch (er) { } } } });
   document.addEventListener('keyup', e => { if (e.target && e.target._selNext) e.target._selNext = 0; });
   document.addEventListener('focusout', e => { if (cur && e.target === cur) setTimeout(() => { if (document.activeElement !== cur) close(); }, 120); });
