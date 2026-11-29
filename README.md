@@ -161,3 +161,12 @@ git push
 - **Bank accounts (admin):** every account printed on old and new invoices, how often each was used, and whether it is in Settings. Accounts found only on old invoices can be added to a company with one click.
 - **Deals** has left the menu. The deal stage and balance now show in the Invoices list, which has a stage filter. Payments, documents and suppliers open from the stage link or the invoice's **Deal & payments** button.
 - **Import → "Refresh invoices already imported"** re-reads old files to add details such as bank accounts to invoices imported earlier.
+
+### Version 2.4
+- **← Back** on the invoice page. It keeps the draft (if anything was typed) and returns to the page you came from.
+- **Shorter form.** Only the fields used on most invoices are shown. Others (your reference / PO, sales / branch, prepared by, second bank account, exchange rate, validity, COPY mark, company, contact, tax ID, vessel, ETD, B/L no., VAT, remarks, HS code, extra specs) sit as **+ chips** under each section; click one to add it. Any field that already has a value is always shown. Mileage appears for used cars, battery for hybrid/electric. The number fields are gone: the number is given when the invoice is issued.
+- **Default payment terms:** "50% advance payment by T.T. to confirm the order; remaining 50% when the draft B/L is sent."
+- **Next** at the bottom of every section closes it and opens the next one.
+- **Dropdowns:** customer, make, fuel, body, transmission, colour, charges, shipped by, country and port fields now open with the full list even when they already have a value (the current one is ticked). Typing replaces the value and narrows the list; anything typed is still accepted. Arrow keys + Enter work.
+- **Countries and ports:** loading country + port of loading, destination country + port of discharge. Pick a country and the port list shows its ports (main ports first). Landlocked countries (Uganda, Zambia, Ethiopia, Laos…) show their usual sea ports. If a country has one port it fills itself. Each company has a default loading country in Settings → company. The list is `public/data/ports.json`, cleaned from the world ports file (oil/gas terminals removed, English names, common car ports added).
+- No rules change in this version.

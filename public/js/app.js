@@ -7,7 +7,7 @@ const { $, $$, esc, num, fmt, fdate, ddmmyyyy, today, clone, getP, setP, uid } =
 
 const ASSET = { roniLogo: 'img/roni-logo.png', roniStamp: 'img/roni-stamp.png', siamStamp: 'img/siam-stamp.png' };
 const LOGIN_DOMAIN = 'users.siamcars.app';
-const ST = { app: null, auth: null, db: null, cfg: null, emu: false, user: null, prof: null, settings: E.defaultSettings(), assets: new Map(), secret: '', secretFp: '', invoices: new Map(), customers: new Map(), users: new Map(), unsub: [], ready: { s: 0, i: 0, c: 0 }, view: '', ed: null, edDirty: false, pendingNew: null, f: { q: '', co: '', status: '', by: '', from: '', to: '' }, cq: '', limit: 300, imp: null, setTab: '', book: (() => { try { return localStorage.getItem('sc.book') || 'main'; } catch (e) { return 'main'; } })(), changed: new Set(), priv: new Map(), suppliers: new Map(), stock: new Map(), stockCost: new Map(), enq: new Map() };
+const ST = { app: null, auth: null, db: null, cfg: null, emu: false, user: null, prof: null, settings: E.defaultSettings(), assets: new Map(), secret: '', secretFp: '', invoices: new Map(), customers: new Map(), users: new Map(), unsub: [], ready: { s: 0, i: 0, c: 0 }, view: '', ed: null, edDirty: false, pendingNew: null, f: { q: '', co: '', status: '', by: '', from: '', to: '' }, cq: '', limit: 300, imp: null, setTab: '', book: (() => { try { return localStorage.getItem('sc.book') || 'main'; } catch (e) { return 'main'; } })(), changed: new Set(), edShow: new Set(), edFrom: '', priv: new Map(), suppliers: new Map(), stock: new Map(), stockCost: new Map(), enq: new Map() };
 const root = () => $('#root');
 const BOOKS = () => ST.settings.books || [{ id: 'main', name: 'ALL CUSTOMERS' }, { id: 'dubai', name: 'DUBAI ALL CUSTOMERS' }];
 const bookName = id => (BOOKS().find(b => b.id === id) || { name: id }).name;
@@ -52,7 +52,7 @@ async function boot() {
   ST.app = F.initializeApp(cfg); ST.auth = F.getAuth(ST.app); ST.db = F.initializeFirestore(ST.app, { ignoreUndefinedProperties: true });
   if (emu) { F.connectAuthEmulator(ST.auth, 'http://127.0.0.1:9099', { disableWarnings: true }); F.connectFirestoreEmulator(ST.db, '127.0.0.1', 8080); }
   applySettings();
-  window.addEventListener('hashchange', route);
+  ST.curHash = location.hash; window.addEventListener('hashchange', () => { ST.prevHash = ST.curHash; ST.curHash = location.hash; route(); });
   if (parseRoute()[0] === 'v') route();
   F.onAuthStateChanged(ST.auth, onAuth);
 }
@@ -188,92 +188,150 @@ function dupOf(inv) { const n = E.fixInv(clone(inv), ST.settings); ['books', 'no
 async function printInv(inv) { const pr = $('#printroot'); await E.renderInto(pr, inv, 1); document.body.classList.add('printing'); const t = document.title; document.title = `${inv.no || 'DRAFT'} ${inv.billTo.name || ''}`.trim().replace(/[\\/:*?"<>|]+/g, '-'); const done = () => { document.body.classList.remove('printing'); pr.innerHTML = ''; document.title = t; window.removeEventListener('afterprint', done); }; window.addEventListener('afterprint', done); setTimeout(() => window.print(), 80); }
 
 /* ---------- editor ---------- */
+const LISTSRC = { make: 'make', fuel: 'fuel', body: 'body', trans: 'trans', color: 'color', charge: 'charge', by: 'by', pay: 'pay' };
+let PORTS = null, portsP = null;
+function loadPorts() { if (PORTS) return Promise.resolve(PORTS); if (!portsP) portsP = fetch('data/ports.json').then(r => r.json()).then(d => { PORTS = d; const k = Object.keys(d.ports); d.lc = new Map(k.map(c => [E.normName ? c.toLowerCase() : c.toLowerCase(), c])); return d; }).catch(() => (portsP = null, null)); return portsP; }
+const CALIAS = { uae: 'United Arab Emirates', 'u.a.e.': 'United Arab Emirates', 'u.a.e': 'United Arab Emirates', dubai: 'United Arab Emirates', usa: 'United States', 'u.s.a.': 'United States', us: 'United States', uk: 'United Kingdom', 'great britain': 'United Kingdom', england: 'United Kingdom', ksa: 'Saudi Arabia', drc: 'DR Congo', 'congo (drc)': 'DR Congo', 'democratic republic of congo': 'DR Congo', 'ivory coast': "Ivory Coast (Côte d'Ivoire)", "cote d'ivoire": "Ivory Coast (Côte d'Ivoire)", 'viet nam': 'Vietnam', korea: 'South Korea', 'cape verde': 'Cabo Verde', swaziland: 'Eswatini', burma: 'Myanmar', turkiye: 'Turkey', 'the gambia': 'Gambia', 'east timor': 'Timor-Leste' };
+function countryOf(txt) { if (!PORTS || !txt) return ''; const t = String(txt).trim().toLowerCase().replace(/\s+/g, ' '); return PORTS.lc.get(t) || (CALIAS[t] && (PORTS.ports[CALIAS[t]] || PORTS.transit[CALIAS[t]] ? CALIAS[t] : CALIAS[t])) || ([...PORTS.lc.entries()].find(([k]) => k.startsWith(t) && t.length > 3) || [])[1] || (PORTS.transit[Object.keys(PORTS.transit).find(k => k.toLowerCase() === t)] ? Object.keys(PORTS.transit).find(k => k.toLowerCase() === t) : ''); }
+const SZN = ['Main ports', 'Other ports', 'Small ports'];
+function initCombos() {
+  if (!window.Combo || initCombos.done) return; initCombos.done = 1; loadPorts();
+  for (const [k, l] of Object.entries(LISTSRC)) Combo.source(k, () => (E.LISTS[l] || []).map(v => ({ v })));
+  Combo.source('cust', () => [...ST.customers.values()].filter(c => c.name).sort((a, b) => String(a.name).localeCompare(b.name)).map(c => ({ v: c.name, sub: [c.country, c.lastNo].filter(Boolean).join(' · ') })));
+  Combo.source('country', () => { if (!PORTS) { loadPorts().then(() => { const a = document.activeElement; if (a && a.dataset.combo === 'country') { Combo.close(); a.blur(); a.focus(); } }); return []; } const common = ['United Arab Emirates', 'Thailand', 'Philippines', 'Vietnam', 'Japan', 'Guyana', 'Ghana', 'Nigeria', 'Kenya', 'Tanzania', 'Uganda', 'Saudi Arabia', 'Lebanon']; const all = [...new Set([...Object.keys(PORTS.ports), ...Object.keys(PORTS.transit)])].sort(); return [...common.filter(c => all.includes(c)).map(v => ({ v, group: 'Common' })), ...all.map(v => ({ v, group: 'All countries' }))]; });
+  Combo.source('port', inp => { if (!PORTS) { loadPorts().then(() => { if (document.activeElement === inp) { Combo.close(); inp.blur(); inp.focus(); } }); return []; } const src = inp.dataset.countryFrom && document.querySelector(inp.dataset.countryFrom); const c = countryOf(src ? src.value : ''); const out = [];
+    if (c && PORTS.ports[c]) PORTS.ports[c].forEach(p => out.push({ v: p[0], group: SZN[p[2]] || SZN[2] }));
+    if (c && PORTS.transit[c]) PORTS.transit[c].forEach(([n, cc]) => out.push({ v: n + ', ' + cc, sub: 'usual sea port for ' + c, group: c + ' has no sea port — usual ports' }));
+    if (!c) { Object.entries(PORTS.ports).forEach(([cc, ps]) => ps.filter(p => p[2] === 0).forEach(p => out.push({ v: p[0], sub: cc, group: src && src.value ? 'Country not recognised — main ports worldwide' : 'Pick the country first — main ports worldwide' }))); }
+    return out; });
+}
 const dl = () => Object.entries(E.LISTS).map(([k, v]) => `<datalist id="dl-${k}">${v.map(x => `<option value="${esc(x)}">`).join('')}</datalist>`).join('') + `<datalist id="dl-cust"></datalist>`;
 function refreshCustList() { const d = $('#dl-cust'); if (d) d.innerHTML = [...ST.customers.values()].sort((a, b) => String(a.name).localeCompare(b.name)).map(c => `<option value="${esc(c.name)}">${esc([c.country, c.lastNo].filter(Boolean).join(' · '))}</option>`).join(''); }
 const fld = (label, path, o = {}) => { const v = getP(ST.ed, path) ?? ''; const at = `data-b="${path}" id="f-${path.replace(/\./g, '-')}"`; let ctl;
   if (o.ta) ctl = `<textarea ${at} rows="${o.rows || 2}" placeholder="${esc(o.ph || '')}">${esc(v)}</textarea>`;
   else if (o.sel) ctl = `<select ${at}>${o.sel.map(x => { const [val, t] = Array.isArray(x) ? x : [x, x]; return `<option value="${esc(val)}" ${String(val) === String(v) ? 'selected' : ''}>${esc(t)}</option>`; }).join('')}</select>`;
-  else ctl = `<input ${at} type="${o.type || 'text'}" value="${esc(v)}" ${o.list ? `list="dl-${o.list}"` : ''} ${o.type === 'number' ? 'step="any" inputmode="decimal"' : ''} placeholder="${esc(o.ph || '')}" autocomplete="off">`;
+  else ctl = `<input ${at} type="${o.type || 'text'}" value="${esc(v)}" ${o.list ? `list="dl-${o.list}"` : ''} ${o.combo ? `data-combo="${o.combo}" aria-autocomplete="list"` : ''} ${o.from ? `data-country-from="${o.from}"` : ''} ${o.type === 'number' ? 'step="any" inputmode="decimal"' : ''} placeholder="${esc(o.ph || '')}" autocomplete="off">`;
   return `<label class="f ${o.cls || ''}"><span>${label}</span>${ctl}</label>`; };
 const ifld = (it, label, f, o = {}) => { const v = it[f] ?? ''; const at = `data-i="${it.id}" data-f="${f}"`; let ctl;
   if (o.ta) ctl = `<textarea ${at} rows="${o.rows || 2}" placeholder="${esc(o.ph || '')}">${esc(v)}</textarea>`;
   else if (o.sel) ctl = `<select ${at}>${o.sel.map(x => { const [val, t] = Array.isArray(x) ? x : [x, x]; return `<option value="${esc(val)}" ${String(val) === String(v) ? 'selected' : ''}>${esc(t)}</option>`; }).join('')}</select>`;
-  else ctl = `<input ${at} type="${o.type || 'text'}" value="${esc(v)}" ${o.list ? `list="dl-${o.list}"` : ''} ${o.type === 'number' ? 'step="any" inputmode="decimal"' : ''} placeholder="${esc(o.ph || '')}" autocomplete="off">`;
+  else ctl = `<input ${at} type="${o.type || 'text'}" value="${esc(v)}" ${o.combo ? `data-combo="${o.combo}"` : o.list ? `list="dl-${o.list}"` : ''} ${o.type === 'number' ? 'step="any" inputmode="decimal"' : ''} placeholder="${esc(o.ph || '')}" autocomplete="off">`;
   return `<label class="f ${o.cls || ''}"><span>${label}</span>${ctl}</label>`; };
 const ck = (label, path) => `<label class="chk"><input type="checkbox" data-b="${path}" ${getP(ST.ed, path) ? 'checked' : ''}><span>${label}</span></label>`;
 const unitCount = it => { const n = E.unitsOf(it).length, q = num(it.qty); return `<b class="ucount ${n === q ? 'okc' : n ? 'due' : ''}" data-ucount="${it.id}">${n} of ${q} VINs</b>`; };
 function unitsField(it) { const q = num(it.qty); return `<label class="f full"><span>Units: one line each, <i>VIN · engine no. · colour</i> (paste the columns from Excel) ${unitCount(it)}</span><textarea data-units="${it.id}" rows="${Math.min(14, Math.max(3, q))}" class="mono" spellcheck="false" placeholder="MR0KA3CC901177301	1GD1234567	Super White">${esc(E.unitsText(it))}</textarea></label>`; }
+function vOpt(it) { const sh = k => ST.edShow.has('v:' + it.id + ':' + k); const chips = []; let h = '';
+  const o = (k, label, has, html) => { if (has || sh(k)) h += html; else chips.push(`<button type="button" class="addf" data-addf="v:${it.id}:${k}">+ ${label}</button>`); };
+  o('mileage', 'Mileage', !!String(it.mileage || '').trim() || (it.cond && it.cond !== 'Brand new'), ifld(it, 'Mileage (km)', 'mileage'));
+  o('battery', 'Battery', !!String(it.battery || '').trim() || /electric|hybrid/i.test(it.fuel || ''), ifld(it, 'Battery (EV / hybrid)', 'battery', { cls: 'w2', ph: '49.92 kWh BYD Blade' }));
+  o('hs', 'HS code', !!String(it.hs || '').trim(), ifld(it, 'HS code', 'hs', { ph: '8704.21' }));
+  o('extra', 'Extra specs', !!String(it.extra || '').trim(), ifld(it, 'Extra specs (one per line, e.g. Seats: 5)', 'extra', { cls: 'full', ta: 1, rows: 2 }));
+  return h + (chips.length ? `<div class="full addfs">${chips.join('')}</div>` : ''); }
 function itemCard(o) {
   const it = o.it, cur = ST.ed.currency; const acts = `<div class="ia"><button class="ib" title="Move up" aria-label="Move up" data-act="up" data-id="${it.id}">↑</button><button class="ib" title="Move down" aria-label="Move down" data-act="down" data-id="${it.id}">↓</button><button class="ib" title="Duplicate line" aria-label="Duplicate line" data-act="copy" data-id="${it.id}">⧉</button><button class="ib" title="Remove line" aria-label="Remove line" data-act="del" data-id="${it.id}">✕</button></div>`;
   const amt = `<span class="amt" data-amt="${it.id}">${it.kind === 'disc' ? '− ' : ''}${fmt(Math.abs(E.lineAmt(it)), cur)}</span>`;
   if (it.kind === 'vehicle') return `<div class="item veh"><div class="ih"><b>${o.no} · Vehicle</b>${amt}${acts}</div><div class="ig">
-    ${ifld(it, 'Make', 'make', { list: 'make' })}${ifld(it, 'Model', 'model', { ph: 'HILUX REVO' })}${ifld(it, 'Variant / grade', 'variant', { ph: 'Rocco 2.8' })}
-    ${ifld(it, 'Model year', 'year')}${ifld(it, 'Condition', 'cond', { sel: ['Brand new', 'Used', 'Reconditioned', 'Demo / ex-display'] })}${ifld(it, 'Fuel', 'fuel', { list: 'fuel' })}
-    ${ifld(it, 'Body type', 'body', { list: 'body' })}${ifld(it, 'Engine (cc)', 'engine', { ph: '2800' })}${ifld(it, 'Transmission', 'trans', { list: 'trans' })}
-    ${ifld(it, 'Drive', 'drive', { sel: ['', '4x2', '4x4', 'AWD', '2WD', 'FWD', 'RWD'] })}${ifld(it, 'Steering', 'steer', { sel: ['RHD', 'LHD'] })}${ifld(it, 'Colour', 'color', { list: 'color' })}
-    ${num(it.qty) > 1 ? unitsField(it) + ifld(it, 'Mileage (km)', 'mileage') + ifld(it, 'HS code', 'hs', { ph: '8704.21' }) + '<span></span>' : ifld(it, 'Chassis / VIN', 'vin', { cls: 'w2' }) + ifld(it, 'Mileage (km)', 'mileage') + ifld(it, 'Engine no.', 'engineNo', { cls: 'w2' }) + ifld(it, 'HS code', 'hs', { ph: '8704.21' })}
-    ${ifld(it, 'Battery (EV / hybrid)', 'battery', { cls: 'full', ph: '49.92 kWh BYD Blade' })}
+    ${ifld(it, 'Make', 'make', { combo: 'make' })}${ifld(it, 'Model', 'model', { ph: 'HILUX REVO' })}${ifld(it, 'Variant / grade', 'variant', { ph: 'Rocco 2.8' })}
+    ${ifld(it, 'Model year', 'year')}${ifld(it, 'Condition', 'cond', { sel: ['Brand new', 'Used', 'Reconditioned', 'Demo / ex-display'] })}${ifld(it, 'Fuel', 'fuel', { combo: 'fuel' })}
+    ${ifld(it, 'Body type', 'body', { combo: 'body' })}${ifld(it, 'Engine (cc)', 'engine', { ph: '2800' })}${ifld(it, 'Transmission', 'trans', { combo: 'trans' })}
+    ${ifld(it, 'Drive', 'drive', { sel: ['', '4x2', '4x4', 'AWD', '2WD', 'FWD', 'RWD'] })}${ifld(it, 'Steering', 'steer', { sel: ['RHD', 'LHD'] })}${ifld(it, 'Colour', 'color', { combo: 'color' })}
     ${ifld(it, 'Quantity', 'qty', { type: 'number' })}${ifld(it, `Unit price (${cur})`, 'price', { type: 'number', cls: 'w2' })}
-    ${ifld(it, 'Extra specs (one per line, e.g. Seats: 5)', 'extra', { cls: 'full', ta: 1, rows: 1 })}</div>
+    ${num(it.qty) > 1 ? unitsField(it) : ifld(it, 'Chassis / VIN', 'vin', { cls: 'w2' }) + ifld(it, 'Engine no.', 'engineNo')}
+    ${vOpt(it)}</div>
     <button class="btn sm subadd" data-act="addAcc" data-parent="${it.id}">+ Accessory for this vehicle</button></div>`;
   if (it.kind === 'acc') { const vs = ST.ed.items.filter(i => i.kind === 'vehicle'); return `<div class="item ${it.parent && vs.some(v => v.id === it.parent) ? 'acc' : ''}"><div class="ih"><b>${o.no} · Accessory</b>${amt}${acts}</div><div class="ig g2">
     ${ifld(it, 'Description', 'desc', { cls: 'w2', ph: 'Canopy, roof rack, bed liner…' })}${ifld(it, 'Part no. (optional)', 'pn')}${ifld(it, 'Belongs to', 'parent', { sel: [['', '— Not linked —'], ...vs.map(v => [v.id, 'Vehicle: ' + E.vTitle(v)])] })}
     ${ifld(it, 'Quantity', 'qty', { type: 'number' })}${ifld(it, `Unit price (${cur})`, 'price', { type: 'number' })}</div></div>`; }
   if (it.kind === 'disc') return `<div class="item chg"><div class="ih"><b>${o.no} · Discount</b>${amt}${acts}</div><div class="ig g2">${ifld(it, 'Description', 'desc')}${ifld(it, `Amount (${cur})`, 'price', { type: 'number' })}</div></div>`;
-  return `<div class="item chg"><div class="ih"><b>${o.no} · Charge</b>${amt}${acts}</div><div class="ig">${ifld(it, 'Description', 'desc', { cls: 'full', list: 'charge' })}${ifld(it, 'Qty', 'qty', { type: 'number' })}${ifld(it, `Amount (${cur})`, 'price', { type: 'number', cls: 'w2' })}</div></div>`;
+  return `<div class="item chg"><div class="ih"><b>${o.no} · Charge</b>${amt}${acts}</div><div class="ig">${ifld(it, 'Description', 'desc', { cls: 'full', combo: 'charge' })}${ifld(it, 'Qty', 'qty', { type: 'number' })}${ifld(it, `Amount (${cur})`, 'price', { type: 'number', cls: 'w2' })}</div></div>`;
 }
 function viewEditor(id, custKeyArg) {
   if (id) { const src = ST.invoices.get(id); if (!src) { shell('invoices', '<div class="empty"><b>Invoice not found</b><a href="#/invoices">Back to invoices</a></div>'); return; } if (src.status !== 'draft' || (!isAdmin() && src.createdBy !== ST.user.uid)) { location.hash = '#/inv/' + id; return; } if (!ST.ed || ST.ed.id !== id) { ST.ed = E.fixInv(clone(src), ST.settings); ST.edDirty = false; } }
   else { if (ST.pendingNew) { ST.ed = ST.pendingNew; ST.pendingNew = null; ST.edDirty = true; } else if (!ST.ed || ST.ed.createdAt || ST.view !== 'edit' || custKeyArg) { ST.ed = E.blankInv(ST.settings, localStorage.getItem('sc.co') || E.coKeys(ST.settings)[0], 'PI'); if (ST.book !== 'all') { ST.ed.book = ST.book; ST.ed.bookSet = true; } ST.edDirty = false; if (custKeyArg && ST.customers.get(custKeyArg)) fillFromCustomer(ST.customers.get(custKeyArg), false, true); } }
   if (ST.ed && ST.settings.co[ST.ed.co] && ST.settings.co[ST.ed.co].archiveOnly) ST.ed.co = E.liveCoKeys(ST.settings)[0];
+  if (ST.view !== 'edit') { ST.edFrom = ST.prevHash || ''; ST.edShow = new Set(); }
   ST.view = 'edit';
-  const main = shell(id ? 'invoices' : 'new', `<div class="edwrap"><div class="edcol"><div class="edbar"><span class="saved" id="savedLbl">${ST.ed.createdAt ? 'Draft saved' : 'Not saved yet'}</span><button class="btn sm" id="ePrint">Print draft</button>${ST.ed.createdAt ? '<button class="btn sm danger" id="eDel">Delete draft</button>' : ''}<button class="btn sm dark" id="eDone">Save & close</button><button class="btn pri" id="eIssue">Issue invoice</button></div><div id="editor"></div></div><div class="prevcol"><div class="pages" id="prevHost"></div></div></div>`);
+  const main = shell(id ? 'invoices' : 'new', `<div class="edwrap"><div class="edcol"><div class="edbar"><button class="btn sm ghost" id="eBack" title="Go back (your draft is kept)">← Back</button><span class="saved" id="savedLbl">${ST.ed.createdAt ? 'Draft saved' : 'Not saved yet'}</span><button class="btn sm" id="ePrint">Print draft</button>${ST.ed.createdAt ? '<button class="btn sm danger" id="eDel">Delete draft</button>' : ''}<button class="btn sm dark" id="eDone">Save & close</button><button class="btn pri" id="eIssue">Issue invoice</button></div><div id="editor"></div></div><div class="prevcol"><div class="pages" id="prevHost"></div></div></div>`);
   renderEditor(); preview();
   $('#ePrint').onclick = () => printInv(ST.ed);
+  $('#eBack').onclick = async () => { const meaningful = ST.ed && (ST.ed.createdAt || String(ST.ed.billTo.name || '').trim() || E.ordered(ST.ed).some(o => (o.it || o).model || (o.it || o).price)); if (ST.edDirty && meaningful) await saveDraft(true); else if (!ST.ed.createdAt) ST.edDirty = false; const to = ST.edFrom && !/^#\/(edit|new)/.test(ST.edFrom) ? ST.edFrom : (ST.ed && ST.ed.createdAt ? '#/inv/' + ST.ed.id : '#/invoices'); location.hash = to; };
   $('#eDone').onclick = async () => { if (await saveDraft(true)) location.hash = ST.ed.createdAt ? '#/inv/' + ST.ed.id : '#/invoices'; else if (!ST.ed.createdAt) location.hash = '#/invoices'; };
   const d = $('#eDel'); if (d) d.onclick = async () => { if (!await confirmBox('Delete this draft? This cannot be undone.', 'Delete draft', true)) return; try { await F.deleteDoc(D('invoices', ST.ed.id)); ST.ed = null; ST.edDirty = false; location.hash = '#/invoices'; } catch (e) { toast(errMsg(e), true); } };
   $('#eIssue').onclick = issueInvoice;
   const ed = $('#editor', main);
   ed.addEventListener('input', onEdInput); ed.addEventListener('change', onEdChange); ed.addEventListener('click', onEdClick);
 }
+const SECS = [['doc', 'Document'], ['bill', 'Buyer & consignee'], ['ship', 'Shipment'], ['items', 'Vehicles, accessories & charges'], ['pay', 'Payment'], ['notes', 'Terms & notes']];
+function nextBtn(k) { const i = SECS.findIndex(x => x[0] === k); const nx = SECS[i + 1]; return `<div class="secnext">${nx ? `<button type="button" class="btn sm dark" data-next="${nx[0]}">Next: ${esc(nx[1])} ↓</button>` : '<button type="button" class="btn sm dark" data-next="done">Done: check the preview and issue</button>'}</div>`; }
+function optRow() { const chips = []; let h = ''; return { add(key, label, has, html) { if (has || ST.edShow.has(key)) h += html; else chips.push(`<button type="button" class="addf" data-addf="${key}">+ ${label}</button>`); }, html() { return h + (chips.length ? `<div class="w2 addfs">${chips.join('')}</div>` : ''); } }; }
+function docSec(inv, co, doc, a) {
+  const bankOpts = [['', '— No bank details —'], ...co.banks.map(b => [b.id, b.label || b.bank])]; const r = optRow();
+  r.add('bank2', 'Second bank account', !!inv.bankId2, fld('Second bank account', 'bankId2', { sel: [['', '— None —'], ...co.banks.map(b => [b.id, b.label || b.bank])] }));
+  r.add('fx', 'Exchange rate', num(inv.fxRate) > 0, fld('Exchange rate', 'fxRate', { type: 'number', ph: 'e.g. 34.40' }) + fld('Show equivalent in', 'fxCur', { sel: Object.keys(E.CUR) }));
+  if (doc.valid) r.add('valid', 'Validity', num(inv.validDays) !== 14, fld('Valid for (days)', 'validDays', { type: 'number' }));
+  r.add('prep', 'Prepared by', !!String(inv.preparedBy || '').trim(), fld('Prepared by', 'preparedBy'));
+  r.add('ref', 'Your reference / PO', !!String(inv.ref || '').trim(), fld('Your reference / PO', 'ref'));
+  r.add('branch', 'Sales / branch', !!String(inv.branch || '').trim(), fld('Sales / branch', 'branch'));
+  r.add('mark', 'Mark as COPY', inv.mark === 'COPY', fld('Copy mark', 'mark', { sel: ['ORIGINAL', 'COPY'] }));
+  return `<div class="grid">${fld('Document type', 'type', { sel: Object.entries(E.DOCS).map(([k, v]) => [k, v.t]) })}${fld('Date', 'date', { type: 'date' })}
+    ${fld('Currency', 'currency', { sel: Object.keys(E.CUR) })}${fld('Incoterm', 'incoterm', { sel: E.INCO })}
+    ${fld('Bank account', 'bankId', { sel: bankOpts })}${fld('Book', 'book', { sel: BOOKS().map(b => [b.id, b.name]) })}
+    ${r.html()}</div>${nextBtn('doc')}`;
+}
+function billSec(inv, cm) {
+  const r = optRow(); const b = inv.billTo;
+  r.add('company', 'Company', !!String(b.company || '').trim(), fld('Company', 'billTo.company'));
+  r.add('contact', 'Contact person', !!String(b.contact || '').trim(), fld('Contact person', 'billTo.contact'));
+  r.add('tax', 'Tax ID / TRN', !!String(b.taxId || '').trim(), fld('Buyer tax ID / TRN', 'billTo.taxId'));
+  return `<div class="grid">${fld('Buyer name', 'billTo.name', { cls: 'w2', combo: 'cust', ph: 'Type or pick a customer' })}</div>
+    ${cm && cm.lastInvId !== inv.id ? `<div class="fillbar"><span>Customer on file · last invoice ${esc(cm.lastNo || '')} ${cm.lastDate ? 'on ' + esc(ddmmyyyy(cm.lastDate)) : ''}</span><button class="btn sm" data-act="fill">Fill details</button>${(cm.lastItems || []).length ? '<button class="btn sm" data-act="fillAll">Fill details + vehicles</button>' : ''}</div>` : ''}
+    <div class="grid">${fld('Address', 'billTo.addr', { ta: 1, cls: 'w2' })}${fld('Country', 'billTo.country', { combo: 'country' })}${fld('Phone', 'billTo.phone')}${fld('E-mail', 'billTo.email', { cls: 'w2' })}
+    ${r.html()}
+    <div class="w2">${ck('Consignee is the same as the buyer', 'cons.same')}</div>
+    ${inv.cons.same ? '' : fld('Consignee name', 'cons.name', { cls: 'w2' }) + fld('Consignee address', 'cons.addr', { ta: 1, cls: 'w2' }) + fld('Consignee phone', 'cons.phone', { cls: 'w2' })}
+    <div class="w2">${ck('Add a notify party', 'notify.on')}</div>${inv.notify.on ? fld('Notify party', 'notify.text', { ta: 1, cls: 'w2', rows: 3 }) : ''}</div>${nextBtn('bill')}`;
+}
+function shipSec(inv) {
+  const sh = inv.ship; const r = optRow();
+  r.add('freight', 'Freight prepaid / collect', !!sh.freight, fld('Freight', 'ship.freight', { sel: ['', 'Prepaid', 'Collect'] }));
+  r.add('vessel', 'Vessel / voyage', !!String(sh.vessel || '').trim(), fld('Vessel / voyage', 'ship.vessel'));
+  r.add('etd', 'ETD', !!sh.etd, fld('ETD', 'ship.etd', { type: 'date' }));
+  r.add('bl', 'B/L number', !!String(sh.bl || '').trim(), fld('B/L number', 'ship.bl'));
+  r.add('pay', 'Payment method', !!String(sh.pay || '').trim() && sh.pay !== 'T.T. (Telegraphic Transfer)', fld('Payment by', 'ship.pay', { combo: 'pay' }));
+  return `<div class="grid">${fld('Loading country', 'ship.polCountry', { combo: 'country' })}${fld('Port of loading', 'ship.pol', { combo: 'port', from: '#f-ship-polCountry' })}
+    ${fld('Destination country', 'ship.dest', { combo: 'country' })}${fld('Port of discharge', 'ship.pod', { combo: 'port', from: '#f-ship-dest' })}
+    ${fld('Shipped by', 'ship.by', { combo: 'by' })}${fld('Transit time', 'ship.transit', { ph: '70 days' })}
+    ${r.html()}</div>${nextBtn('ship')}`;
+}
+function paySec(inv, doc) {
+  const r = optRow();
+  r.add('adv', 'Advance already received', num(inv.advance) > 0, fld('Advance already received', 'advance', { type: 'number' }));
+  r.add('vat', 'VAT', num(inv.vatRate) > 0 || !!doc.vat, fld('VAT %', 'vatRate', { type: 'number' }));
+  r.add('remarks', 'Remarks', !!String(inv.remarks || '').trim(), fld('Remarks (printed under payment terms)', 'remarks', { ta: 1, cls: 'w2', rows: 2 }));
+  return `<div class="grid"><label class="f w2"><span>Payment terms</span><select id="termsPick"><option value="">Choose a common wording…</option>${E.TERMS.map(t => `<option>${esc(t)}</option>`).join('')}</select></label>
+    ${fld('', 'terms', { ta: 1, cls: 'w2', rows: 2 })}
+    ${r.html()}
+    <div class="w2">${ck('Apply company stamp & signature (added when issued)', 'stamp')}${doc.sign ? ck('Show buyer acceptance signature box', 'buyerSign') : ''}</div></div>${nextBtn('pay')}`;
+}
 function renderEditor() {
+  initCombos();
   const inv = ST.ed, S = ST.settings, co = S.co[inv.co], ed = $('#editor'); if (!ed) return; const ae = document.activeElement; const fsel = ae && ae.dataset && (ae.dataset.i ? `[data-i="${ae.dataset.i}"][data-f="${ae.dataset.f}"]` : ae.dataset.b ? `[data-b="${ae.dataset.b}"]` : null); const keep = ed.closest('.main') ? window.scrollY : 0;
   const open = new Set($$('details.sec', ed).filter(d => d.open).map(d => d.dataset.s)); const isOpen = k => open.size ? open.has(k) : ['doc', 'bill', 'ship', 'items', 'pay'].includes(k);
   const sec = (k, t, sub, body) => `<details class="sec" data-s="${k}" ${isOpen(k) ? 'open' : ''}><summary>${t}${sub ? ` <small>${sub}</small>` : ''}</summary>${body}</details>`;
   const T = E.totals(inv); const doc = E.DOCS[inv.type] || E.DOCS.PI; const a = isAdmin();
-  const pattern = E.formatNo(S.numbering, { P: co.prefix, T: inv.type, YYYY: (inv.date || today()).slice(0, 4), N: 'n' }).replace(/n+$/, '…');
   const cm = findCust(inv.billTo.name);
   ed.innerHTML = dl() +
     (!ST.secret ? `<div class="locked">${a ? 'Set the security passphrase in Settings → Security before issuing invoices.' : 'The admin has not set up invoice security yet, so invoices cannot be issued. You can still prepare drafts.'}</div>` : '') +
     (inv.prevCodes && inv.prevCodes.length ? `<div class="locked">This invoice was issued before and unlocked for changes. Issue it again to give it a new security code.</div>` : '') +
     `<div class="seg" role="group" aria-label="Company">${E.liveCoKeys(S).map(k => `<button data-co="${k}" aria-pressed="${k === inv.co}">${esc(S.co[k].short || k)}</button>`).join('')}</div>` +
-    sec('doc', 'Document', esc(inv.no || doc.t), `<div class="grid">
-    ${fld('Document type', 'type', { sel: Object.entries(E.DOCS).map(([k, v]) => [k, v.t]) })}${fld('Date', 'date', { type: 'date' })}
-    <label class="f"><span>Number</span><input value="${esc(inv.no || 'Given when issued: ' + pattern)}" disabled></label>${a && !inv.prevCodes?.length ? fld('Admin: use this number instead', 'customNo', { ph: 'Leave empty for automatic' }) : `<span></span>`}
-    ${doc.valid ? fld('Valid for (days)', 'validDays', { type: 'number' }) : ''}${fld('Copy mark', 'mark', { sel: ['ORIGINAL', 'COPY'] })}
-    ${fld('Currency', 'currency', { sel: Object.keys(E.CUR) })}${fld('Incoterm', 'incoterm', { sel: E.INCO })}
-    ${fld('Book', 'book', { sel: BOOKS().map(b => [b.id, b.name]) })}${fld('Prepared by', 'preparedBy')}${fld('Sales / branch', 'branch')}${fld('Your reference / PO', 'ref', { cls: doc.valid ? 'w2' : '' })}
-    ${fld('Bank account', 'bankId', { sel: [['', '— No bank details —'], ...co.banks.map(b => [b.id, b.label || b.bank])] })}${fld('Second account (optional)', 'bankId2', { sel: [['', '— None —'], ...co.banks.map(b => [b.id, b.label || b.bank])] })}
-    ${fld('Exchange rate (optional)', 'fxRate', { type: 'number', ph: 'e.g. 34.40' })}${fld('Show equivalent in', 'fxCur', { sel: Object.keys(E.CUR) })}</div>`) +
-    sec('bill', 'Buyer & consignee', esc(inv.billTo.name), `<div class="grid">${fld('Buyer name — pick a customer to fill from their last invoice', 'billTo.name', { cls: 'w2', list: 'cust' })}</div>
-    ${cm && cm.lastInvId !== inv.id ? `<div class="fillbar"><span>Customer on file · last invoice ${esc(cm.lastNo || '')} ${cm.lastDate ? 'on ' + esc(ddmmyyyy(cm.lastDate)) : ''}</span><button class="btn sm" data-act="fill">Fill details</button>${(cm.lastItems || []).length ? '<button class="btn sm" data-act="fillAll">Fill details + vehicles</button>' : ''}</div>` : ''}
-    <div class="grid">${fld('Company', 'billTo.company')}${fld('Contact person', 'billTo.contact')}
-    ${fld('Address', 'billTo.addr', { ta: 1, cls: 'w2' })}${fld('Country', 'billTo.country')}${fld('Phone', 'billTo.phone')}${fld('E-mail', 'billTo.email')}${fld('Buyer tax ID / TRN', 'billTo.taxId')}
-    <div class="w2">${ck('Consignee is the same as the buyer', 'cons.same')}</div>
-    ${inv.cons.same ? '' : fld('Consignee name', 'cons.name', { cls: 'w2' }) + fld('Consignee address', 'cons.addr', { ta: 1, cls: 'w2' }) + fld('Consignee phone', 'cons.phone', { cls: 'w2' })}
-    <div class="w2">${ck('Add a notify party', 'notify.on')}</div>${inv.notify.on ? fld('Notify party', 'notify.text', { ta: 1, cls: 'w2', rows: 3 }) : ''}</div>`) +
-    sec('ship', 'Shipment', esc([inv.ship.pol, inv.ship.pod].filter(Boolean).join(' → ')), `<div class="grid">
-    ${fld('Port of loading', 'ship.pol')}${fld('Destination country', 'ship.dest')}${fld('Port of discharge', 'ship.pod')}${fld('Shipped by', 'ship.by', { list: 'by' })}
-    ${fld('Freight', 'ship.freight', { sel: ['', 'Prepaid', 'Collect'] })}${fld('Vessel / voyage', 'ship.vessel')}${fld('ETD', 'ship.etd', { type: 'date' })}${fld('Transit time', 'ship.transit', { ph: '70 days' })}
-    ${fld('B/L number', 'ship.bl')}${fld('Payment by', 'ship.pay', { list: 'pay' })}</div>`) +
+    sec('doc', 'Document', esc([doc.t, inv.currency, inv.incoterm].join(' · ')), docSec(inv, co, doc, a)) +
+    sec('bill', 'Buyer & consignee', esc(inv.billTo.name), billSec(inv, cm)) +
+    sec('ship', 'Shipment', esc([inv.ship.pol, inv.ship.pod].filter(Boolean).join(' → ')), shipSec(inv)) +
     sec('items', 'Vehicles, accessories & charges', `<span id="sumItems">${esc(inv.currency)} ${fmt(T.total, inv.currency)}</span>`, `<div class="items">${E.ordered(inv).map(itemCard).join('') || '<p class="hint" style="padding:0 4px">No lines yet.</p>'}</div>
-    <div class="addrow"><button class="btn sm" data-act="addVeh">+ Vehicle</button><button class="btn sm" data-act="addAcc">+ Accessory</button><button class="btn sm" data-act="addChg">+ Charge</button><button class="btn sm" data-act="addChg" data-desc="Freight / shipping to destination port">+ Freight</button><button class="btn sm" data-act="addChg" data-desc="Marine insurance">+ Insurance</button><button class="btn sm" data-act="addDisc">+ Discount</button></div>`) +
-    sec('pay', 'Totals & payment', '', `<div class="grid">${fld('Advance already received', 'advance', { type: 'number' })}${fld('VAT %', 'vatRate', { type: 'number' })}
-    <label class="f w2"><span>Payment terms</span><select id="termsPick"><option value="">Choose a common wording…</option>${E.TERMS.map(t => `<option>${esc(t)}</option>`).join('')}</select></label>
-    ${fld('', 'terms', { ta: 1, cls: 'w2', rows: 2 })}${fld('Remarks (printed under payment terms)', 'remarks', { ta: 1, cls: 'w2', rows: 2 })}
-    <div class="w2">${ck('Apply company stamp & signature (added when issued)', 'stamp')}${doc.sign ? ck('Show buyer acceptance signature box', 'buyerSign') : ''}</div></div>`) +
-    sec('notes', 'Terms & notes', `${E.notesFor(inv, S).length} printed`, `<div class="grid"><div class="w2">${S.notes.filter(n => !n.only || n.only.includes(inv.type)).map(n => `<label class="chk"><input type="checkbox" data-note="${esc(n.id)}" ${(inv.notes[n.id] ?? !!n.d) ? 'checked' : ''}><span><b>${esc(n.t)}</b></span></label>`).join('')}${a ? '<p class="hint">Change the wording in Settings → Notes.</p>' : ''}</div></div>`);
-  refreshCustList(); if (keep) window.scrollTo(0, keep); if (fsel) { const el = $(fsel, ed); if (el) { el.focus(); try { const L = String(el.value).length; el.setSelectionRange(L, L); } catch (er) { } } }
+    <div class="addrow"><button class="btn sm" data-act="addVeh">+ Vehicle</button><button class="btn sm" data-act="addAcc">+ Accessory</button><button class="btn sm" data-act="addChg" data-desc="Freight / shipping to destination port">+ Freight</button><button class="btn sm" data-act="addChg" data-desc="Marine insurance">+ Insurance</button><button class="btn sm" data-act="addChg">+ Other charge</button><button class="btn sm" data-act="addDisc">+ Discount</button></div>${nextBtn('items')}`) +
+    sec('pay', 'Payment', esc((inv.terms || '').slice(0, 40)), paySec(inv, doc)) +
+    sec('notes', 'Terms & notes', `${E.notesFor(inv, S).length} printed`, `<div class="grid"><div class="w2">${S.notes.filter(n => !n.only || n.only.includes(inv.type)).map(n => `<label class="chk"><input type="checkbox" data-note="${esc(n.id)}" ${(inv.notes[n.id] ?? !!n.d) ? 'checked' : ''}><span><b>${esc(n.t)}</b></span></label>`).join('')}${a ? '<p class="hint">Change the wording in Settings → Notes.</p>' : ''}</div></div>${nextBtn('notes')}`);
+  refreshCustList(); if (keep) window.scrollTo(0, keep); if (fsel) { const el = $(fsel, ed); if (el) { window.__noComboOpen = 1; el.focus(); window.__noComboOpen = 0; try { const L = String(el.value).length; el.setSelectionRange(L, L); } catch (er) { } } }
 }
 let pvT; function preview() { clearTimeout(pvT); pvT = setTimeout(() => { const h = $('#prevHost'); if (!h || !ST.ed) return; const s = Math.min(1, (h.clientWidth - 4) / E.PW); E.renderInto(h, ST.ed, s > 0 ? s : 0.6); }, 160); }
 let svT; function dirty() { ST.edDirty = true; const l = $('#savedLbl'); if (l) l.textContent = 'Unsaved changes'; clearTimeout(svT); svT = setTimeout(() => saveDraft(), 1200); preview(); }
@@ -283,12 +341,17 @@ function onEdInput(e) {
   if (t.id === 'termsPick') { if (t.value) { inv.terms = t.value; const ta = $('[data-b="terms"]'); if (ta) ta.value = t.value; t.value = ''; dirty(); } return; }
   if (t.dataset.b) { setP(inv, t.dataset.b, t.type === 'checkbox' ? t.checked : t.value); if (t.dataset.b === 'book') inv.bookSet = true; if (t.dataset.b === 'billTo.name') { const s = $('#sumBill'); } if (RERENDER.has(t.dataset.b) && t.dataset.b !== 'billTo.name') renderEditor(); dirty(); return; }
   if (t.dataset.units) { const it = inv.items.find(i => i.id === t.dataset.units); if (!it) return; it.units = E.parseUnits(t.value); it.vin = it.units.map(u => u.vin).filter(Boolean).join('\n'); it.engineNo = it.units.map(u => u.eng).filter(Boolean).join('\n'); const c = $(`[data-ucount="${it.id}"]`); if (c) c.outerHTML = unitCount(it); dirty(); return; }
-  if (t.dataset.i) { const it = inv.items.find(i => i.id === t.dataset.i); if (!it) return; const wasMulti = num(it.qty) > 1; it[t.dataset.f] = t.value; if (t.dataset.f === 'qty' && it.kind === 'vehicle') { if ((num(it.qty) > 1) !== wasMulti) { if (num(it.qty) > 1 && !Array.isArray(it.units)) it.units = E.unitsOf(it); renderEditor(); dirty(); return; } const c = $(`[data-ucount="${it.id}"]`); if (c) c.outerHTML = unitCount(it); } const a = $(`[data-amt="${it.id}"]`); if (a) a.textContent = (it.kind === 'disc' ? '− ' : '') + fmt(Math.abs(E.lineAmt(it)), inv.currency); const s = $('#sumItems'); if (s) s.textContent = inv.currency + ' ' + fmt(E.totals(inv).total, inv.currency); if (t.dataset.f === 'parent') renderEditor(); dirty(); return; }
+  if (t.dataset.i) { const it = inv.items.find(i => i.id === t.dataset.i); if (!it) return; const wasMulti = num(it.qty) > 1; it[t.dataset.f] = t.value; if (t.dataset.f === 'qty' && it.kind === 'vehicle') { if ((num(it.qty) > 1) !== wasMulti) { if (num(it.qty) > 1 && !Array.isArray(it.units)) it.units = E.unitsOf(it); renderEditor(); dirty(); return; } const c = $(`[data-ucount="${it.id}"]`); if (c) c.outerHTML = unitCount(it); } const a = $(`[data-amt="${it.id}"]`); if (a) a.textContent = (it.kind === 'disc' ? '− ' : '') + fmt(Math.abs(E.lineAmt(it)), inv.currency); const s = $('#sumItems'); if (s) s.textContent = inv.currency + ' ' + fmt(E.totals(inv).total, inv.currency); if (t.dataset.f === 'parent' || t.dataset.f === 'cond') renderEditor(); dirty(); return; }
   if (t.dataset.note) { inv.notes[t.dataset.note] = t.checked; dirty(); }
 }
-function onEdChange(e) { const t = e.target; if (t.dataset.b === 'billTo.name') { const val = t.value; setTimeout(() => { const c = findCust(val); if (!c) return; if (!ST.ed.billTo.addr && !ST.ed.billTo.phone) { fillFromCustomer(c, false); toast('Filled from ' + (c.lastNo ? 'last invoice ' + c.lastNo : 'customer file')); } else renderEditor(); }, 0); } }
+function onEdChange(e) { const t = e.target;
+  if (t.dataset.i && t.dataset.f === 'fuel') { setTimeout(renderEditor, 0); return; }
+  if ((t.dataset.b === 'ship.dest' || t.dataset.b === 'ship.polCountry' || t.dataset.b === 'billTo.country') && PORTS) { const a = CALIAS[String(t.value).trim().toLowerCase()]; if (a) { t.value = a; setP(ST.ed, t.dataset.b, a); dirty(); } }
+  if (t.dataset.b === 'ship.dest' || t.dataset.b === 'ship.polCountry') { const pk = t.dataset.b === 'ship.dest' ? 'ship.pod' : 'ship.pol'; loadPorts().then(() => { const c = countryOf(t.value); if (!c) return; const cur = getP(ST.ed, pk); const lst = (PORTS.ports[c] || []).map(p => p[0]).concat((PORTS.transit[c] || []).map(([n, cc]) => n + ', ' + cc)); if (cur && !lst.some(x => x.toLowerCase() === String(cur).toLowerCase())) { setP(ST.ed, pk, ''); const el = $('#f-' + pk.replace('.', '-')); if (el) el.value = ''; dirty(); } if (lst.length === 1 && !getP(ST.ed, pk)) { setP(ST.ed, pk, lst[0]); const el = $('#f-' + pk.replace('.', '-')); if (el) el.value = lst[0]; dirty(); } }); } if (t.dataset.b === 'billTo.name') { const val = t.value; setTimeout(() => { const c = findCust(val); if (!c) return; if (!ST.ed.billTo.addr && !ST.ed.billTo.phone) { fillFromCustomer(c, false); toast('Filled from ' + (c.lastNo ? 'last invoice ' + c.lastNo : 'customer file')); } else renderEditor(); }, 0); } }
 function onEdClick(e) {
-  const seg = e.target.closest('[data-co]'); if (seg) { const k = seg.dataset.co; if (k === ST.ed.co) return; const c = ST.settings.co[k]; const old = ST.settings.co[ST.ed.co]; ST.ed.co = k; ST.ed.bankId = c.bank || (c.banks[0] || {}).id || ''; ST.ed.bankId2 = ''; ST.ed.fxCur = c.fxCur || ST.ed.fxCur; if (!ST.ed.preparedBy || ST.ed.preparedBy === old.preparedBy) ST.ed.preparedBy = c.preparedBy || ''; if (!ST.ed.ship.pol || ST.ed.ship.pol === old.fob) ST.ed.ship.pol = c.fob; if (!ST.ed.bookSet && c.book) ST.ed.book = c.book; try { localStorage.setItem('sc.co', k); } catch (er) { } renderEditor(); dirty(); return; }
+  const af = e.target.closest('[data-addf]'); if (af) { const k = af.dataset.addf; ST.edShow.add(k); renderEditor(); focusAdded(k); return; }
+  const nx = e.target.closest('[data-next]'); if (nx) { const cur = nx.closest('details.sec'); if (cur) cur.open = false; const k = nx.dataset.next; if (k === 'done') { const p = $('#prevHost'); (p || cur).scrollIntoView({ behavior: 'smooth', block: 'start' }); const ib = $('#eIssue'); if (ib) { ib.classList.add('pulse'); setTimeout(() => ib.classList.remove('pulse'), 1600); } return; } const d = $(`details.sec[data-s="${k}"]`); if (d) { d.open = true; const bar = $('.edbar'); const y = d.getBoundingClientRect().top + window.scrollY - ((bar && bar.offsetHeight) || 0) - 70; window.scrollTo({ top: Math.max(0, y), behavior: 'smooth' }); const f = $('input:not([disabled]),select,textarea', d); if (f && !f.matches('[data-combo]')) setTimeout(() => f.focus({ preventScroll: true }), 350); } return; }
+  const seg = e.target.closest('[data-co]'); if (seg) { const k = seg.dataset.co; if (k === ST.ed.co) return; const c = ST.settings.co[k]; const old = ST.settings.co[ST.ed.co]; ST.ed.co = k; ST.ed.bankId = c.bank || (c.banks[0] || {}).id || ''; ST.ed.bankId2 = ''; ST.ed.fxCur = c.fxCur || ST.ed.fxCur; if (!ST.ed.preparedBy || ST.ed.preparedBy === old.preparedBy) ST.ed.preparedBy = c.preparedBy || ''; if (!ST.ed.ship.pol || ST.ed.ship.pol === old.fob) { ST.ed.ship.pol = c.fob; ST.ed.ship.polCountry = c.fobCountry || ''; } if (!ST.ed.bookSet && c.book) ST.ed.book = c.book; try { localStorage.setItem('sc.co', k); } catch (er) { } renderEditor(); dirty(); return; }
   const b = e.target.closest('[data-act]'); if (!b) return; const inv = ST.ed, id = b.dataset.id, ix = inv.items.findIndex(i => i.id === id); const act = b.dataset.act;
   if (act === 'fill' || act === 'fillAll') { const c = findCust(inv.billTo.name); if (c) fillFromCustomer(c, act === 'fillAll'); toast('Filled from ' + (c && c.lastNo ? 'last invoice ' + c.lastNo : 'customer file')); return; }
   if (act === 'addVeh') inv.items.push(E.blankVehicle());
@@ -301,11 +364,13 @@ function onEdClick(e) {
   else return;
   renderEditor(); dirty();
 }
+const ADDF = { bank2: 'bankId2', fx: 'fxRate', valid: 'validDays', prep: 'preparedBy', ref: 'ref', branch: 'branch', mark: 'mark', company: 'billTo.company', contact: 'billTo.contact', tax: 'billTo.taxId', freight: 'ship.freight', vessel: 'ship.vessel', etd: 'ship.etd', bl: 'ship.bl', pay: 'ship.pay', adv: 'advance', vat: 'vatRate', remarks: 'remarks' };
+function focusAdded(k) { let el; if (k.startsWith('v:')) { const [, id, f] = k.split(':'); el = $(`[data-i="${id}"][data-f="${f}"]`); } else el = $(`[data-b="${ADDF[k]}"]`); if (el) { if (k === 'mark') { ST.ed.mark = 'COPY'; el.value = 'COPY'; dirty(); } el.focus(); } }
 function fillFromCustomer(c, withItems, silent) {
   const inv = ST.ed; inv.billTo = { name: c.name || inv.billTo.name, company: c.company || '', contact: c.contact || '', addr: c.addr || '', country: c.country || '', phone: c.phone || '', email: c.email || '', taxId: c.taxId || '' };
   if (c.cons) inv.cons = { same: true, name: '', addr: '', phone: '', ...c.cons }; if (c.notify) inv.notify = { on: false, text: '', ...c.notify };
-  const sh = c.ship || {}; for (const k of ['dest', 'pod', 'by', 'transit', 'pay', 'freight']) if (sh[k]) inv.ship[k] = sh[k];
-  if (c.co && ST.settings.co[c.co] && c.co !== inv.co) { const co = ST.settings.co[c.co]; inv.co = c.co; inv.bankId = co.bank || (co.banks[0] || {}).id || ''; inv.ship.pol = co.fob; inv.fxCur = co.fxCur || inv.fxCur; }
+  const sh = c.ship || {}; for (const k of ['dest', 'pod', 'by', 'transit', 'pay', 'freight']) if (sh[k]) inv.ship[k] = sh[k]; if (sh.pol && (!c.co || c.co === inv.co)) { inv.ship.pol = sh.pol; if (sh.polCountry) inv.ship.polCountry = sh.polCountry; }
+  if (c.co && ST.settings.co[c.co] && c.co !== inv.co) { const co = ST.settings.co[c.co]; inv.co = c.co; inv.bankId = co.bank || (co.banks[0] || {}).id || ''; inv.ship.pol = co.fob; inv.ship.polCountry = co.fobCountry || ''; inv.fxCur = co.fxCur || inv.fxCur; }
   if (c.currency) inv.currency = c.currency; if (E.INCO.includes(c.incoterm)) inv.incoterm = c.incoterm; if (c.terms) inv.terms = c.terms;
   if (withItems && Array.isArray(c.lastItems) && c.lastItems.length) { const map = {}; inv.items = clone(c.lastItems).map(i => { const n = uid(); map[i.id] = n; return { ...i, id: n }; }); inv.items.forEach(i => { if (i.parent) i.parent = map[i.parent] || ''; if (i.kind === 'vehicle') { i.vin = ''; i.engineNo = ''; i.units = []; } }); }
   if (!silent) { renderEditor(); dirty(); }
@@ -336,7 +401,7 @@ async function saveDraft(force) {
 function custFromInv(inv, prev, countInc) {
   const newer = !prev || !prev.lastDate || (inv.date || '') >= prev.lastDate;
   const o = { key: E.custKey(inv.billTo.name), name: inv.billTo.name.trim(), count: F.increment(countInc || 1), updatedAt: nowIso(), books: [...new Set([...(prev && prev.books || []), ...booksOf(inv)])] };
-  if (newer) Object.assign(o, { company: inv.billTo.company || '', contact: inv.billTo.contact || '', addr: inv.billTo.addr || '', country: inv.billTo.country || inv.ship.dest || '', phone: inv.billTo.phone || '', email: inv.billTo.email || '', taxId: inv.billTo.taxId || '', cons: inv.cons, notify: inv.notify, ship: { dest: inv.ship.dest || '', pod: inv.ship.pod || '', by: inv.ship.by || '', transit: inv.ship.transit || '', pay: inv.ship.pay || '', freight: inv.ship.freight || '' }, currency: inv.currency, incoterm: inv.incoterm, terms: inv.terms || '', co: inv.co, lastNo: inv.no || '', lastDate: inv.date || '', lastInvId: inv.id, lastItems: clean(inv.items).map(i => (i.kind === 'vehicle' ? { ...i, vin: '', engineNo: '', units: [] } : i)) });
+  if (newer) Object.assign(o, { company: inv.billTo.company || '', contact: inv.billTo.contact || '', addr: inv.billTo.addr || '', country: inv.billTo.country || inv.ship.dest || '', phone: inv.billTo.phone || '', email: inv.billTo.email || '', taxId: inv.billTo.taxId || '', cons: inv.cons, notify: inv.notify, ship: { polCountry: inv.ship.polCountry || '', pol: inv.ship.pol || '', dest: inv.ship.dest || '', pod: inv.ship.pod || '', by: inv.ship.by || '', transit: inv.ship.transit || '', pay: inv.ship.pay || '', freight: inv.ship.freight || '' }, currency: inv.currency, incoterm: inv.incoterm, terms: inv.terms || '', co: inv.co, lastNo: inv.no || '', lastDate: inv.date || '', lastInvId: inv.id, lastItems: clean(inv.items).map(i => (i.kind === 'vehicle' ? { ...i, vin: '', engineNo: '', units: [] } : i)) });
   return o;
 }
 async function issueInvoice() {
@@ -524,7 +589,7 @@ async function viewSettings() {
     body = `<div class="sgrid">${SF('Legal name (as on licence)', 'legal', { cls: 'w2' })}${SF('Address', 'addr', { ta: 1, cls: 'w2' })}${SF('Phone', 'phone')}${SF('E-mail', 'email')}${SF('Website', 'web')}${SF('Short name (menus & footer)', 'short')}${SF('Extra contact line (WhatsApp, Facebook…)', 'contact2', { cls: 'w2' })}
     ${SF('Tax label', 'taxLabel')}${SF('Tax ID / TRN', 'taxId')}${SF('Registration / licence no.', 'reg')}${SF('Number prefix', 'prefix')}
     ${SF('Main colour', 'color', { type: 'color' })}${SF('Accent colour', 'accent', { type: 'color' })}${SF('Monogram in watermark', 'mono')}${SF('City line in seal', 'city')}
-    ${SF('Other names on old invoices (one per line)', 'aliases', { ta: 1, cls: 'w2', rows: 3 })}<label class="chk w2"><input type="checkbox" data-arch="${tab}" ${c.archiveOnly ? '' : 'checked'}><span>Use this company for new invoices</span></label>${SF('Country (bank charges note)', 'country')}${SF('Governing law', 'jurisdiction')}${SF('Default port of loading', 'fob')}${SF('Default prepared by', 'preparedBy')}${SF('Signatory title', 'signatory')}${SF('Exchange-rate currency', 'fxCur')}<label class="f"><span>Default book for new invoices</span><select data-s="${p}.book">${BOOKS().map(b => `<option value="${esc(b.id)}" ${c.book === b.id ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></label>
+    ${SF('Other names on old invoices (one per line)', 'aliases', { ta: 1, cls: 'w2', rows: 3 })}<label class="chk w2"><input type="checkbox" data-arch="${tab}" ${c.archiveOnly ? '' : 'checked'}><span>Use this company for new invoices</span></label>${SF('Country (bank charges note)', 'country')}${SF('Governing law', 'jurisdiction')}${SF('Default loading country', 'fobCountry')}${SF('Default port of loading', 'fob')}${SF('Default prepared by', 'preparedBy')}${SF('Signatory title', 'signatory')}${SF('Exchange-rate currency', 'fxCur')}<label class="f"><span>Default book for new invoices</span><select data-s="${p}.book">${BOOKS().map(b => `<option value="${esc(b.id)}" ${c.book === b.id ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></label>
     <h3>Logo and stamp</h3><div class="w2 imgrow"><span style="width:60px;font-weight:600">Logo</span>${assetSrc(c.logo) ? `<img src="${esc(assetSrc(c.logo))}" alt="">` : '<span class="hint">Using the generated seal emblem</span>'}<label class="btn sm">Upload<input type="file" accept="image/*" data-up="${p}.logo" hidden></label>${c.logo ? `<button class="btn sm" data-clr="${p}.logo">Use emblem</button>` : ''}</div>
     <div class="w2 imgrow"><span style="width:60px;font-weight:600">Stamp</span>${assetSrc(c.stamp) ? `<img src="${esc(assetSrc(c.stamp))}" alt="">` : '<span class="hint">None</span>'}<label class="btn sm">Upload<input type="file" accept="image/png,image/*" data-up="${p}.stamp" hidden></label>${c.stamp ? `<button class="btn sm" data-clr="${p}.stamp">Remove</button>` : ''}</div>
     <h3>Bank accounts</h3>${c.banks.map((b, i) => { const BF = (l, k, cls = '') => `<label class="f ${cls}"><span>${l}</span><input data-s="${p}.banks.${i}.${k}" value="${esc(b[k])}"></label>`; return `<div class="bankcard">${BF('Label (for the picker)', 'label')}<label class="chk" style="align-self:end"><input type="radio" name="defbank" data-defbank="${esc(b.id)}" ${c.bank === b.id ? 'checked' : ''}><span>Default account</span></label>${BF('Bank', 'bank', 'w2')}${BF('Branch', 'branch')}${BF('Account type / currency', 'type')}${BF('Account name', 'name', 'w2')}${BF('Account no.', 'acc')}${BF('IBAN', 'iban')}${BF('SWIFT / BIC', 'swift')}${BF('Other line', 'extra')}${BF('Bank address', 'addr', 'w2')}<div class="w2"><button class="btn sm danger" data-bdel="${i}">Remove this account</button></div></div>`; }).join('')}
