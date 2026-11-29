@@ -220,3 +220,6 @@ git push
 - Staff never see the ALL CUSTOMERS / DUBAI ALL CUSTOMERS / Both tabs or the Book field. Everything they make goes into ALL CUSTOMERS automatically, for both companies.
 - Admins always start on ALL CUSTOMERS when the app opens.
 - **Verify a document** has a Back button: back to where you were, or to the sign-in screen for people who aren't signed in.
+
+### Version 2.7.4
+- Sign-in screen works better on phones: no automatic capital letters or autocorrect in the username and password, and a **Show** button to check the password before signing in.
