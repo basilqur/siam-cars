@@ -170,3 +170,6 @@ git push
 - **Dropdowns:** customer, make, fuel, body, transmission, colour, charges, shipped by, country and port fields now open with the full list even when they already have a value (the current one is ticked). Typing replaces the value and narrows the list; anything typed is still accepted. Arrow keys + Enter work. The list closes when you click anywhere else, click the field again, or press Esc.
 - **Countries and ports:** loading country + port of loading, destination country + port of discharge. Pick a country and the port list shows its ports (main ports first). Landlocked countries (Uganda, Zambia, Ethiopia, Laos…) show their usual sea ports. If a country has one port it fills itself. Each company has a default loading country in Settings → company. The list is `public/data/ports.json`, cleaned from the world ports file (oil/gas terminals removed, English names, common car ports added).
 - No rules change in this version.
+
+### Version 2.4.2
+- Wide logos (like the SIAM INTERNATIONAL wordmark) now get up to 42 mm of width in the invoice header instead of being squeezed into a 23 mm square. Square and round logos look the same as before.

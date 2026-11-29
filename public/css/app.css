@@ -208,6 +208,7 @@ tr.skip td{opacity:.55}
 .h1{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6mm;align-items:start}
 .brand{display:flex;gap:4mm;align-items:center}
 .brand .lgi{width:23mm;height:23mm;flex:none;object-fit:contain}
+.brand img.lgi{width:auto;max-width:42mm;height:23mm;min-width:12mm}
 .legal{font:700 12.5pt/1.12 Cinzel,serif;color:var(--c);letter-spacing:.01em}
 .addr{font-size:7.3pt;color:#454952;margin-top:1.3mm;white-space:pre-line;line-height:1.35}
 .cont{font-size:7.3pt;color:#454952}
@@ -232,6 +233,7 @@ tr.skip td{opacity:.55}
 .kvp span{font-weight:600;color:#1f2228}
 .h2{display:flex;align-items:center;gap:3mm;padding-bottom:2.2mm;border-bottom:.5mm solid var(--a)}
 .h2 .lgi{width:10mm;height:10mm;object-fit:contain}
+.h2 img.lgi{width:auto;max-width:24mm}
 .h2 .legal{font-size:10pt}
 .h2 .r{margin-left:auto;text-align:right;font-size:7.4pt;color:#454952}
 .h2 .r b{display:block;font:700 10.5pt/1.1 Cinzel,serif;color:var(--c)}
