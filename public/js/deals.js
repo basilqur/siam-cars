@@ -60,7 +60,7 @@ export function supplierOwed(inv) { const p = privOf(inv.id); const out = {}; ve
 async function saveDeal(inv, mut, logText) {
   const d = dealOf(inv); mut(d); if (logText) d.log = [...d.log, { at: nowIso(), by: me(), t: logText }].slice(-300);
   d.stage = stageOf({ ...inv, deal: d }); d.updatedAt = nowIso();
-  await F.updateDoc(D('invoices', inv.id), { deal: C.clean(d), updatedAt: nowIso() }); const live = ST.invoices.get(inv.id); if (live) live.deal = d; C.route();
+  await F.updateDoc(D('invoices', inv.id), { deal: C.clean(d), updatedAt: nowIso() }); const live = ST.invoices.get(inv.id); if (live) live.deal = d; if (logText) C.logAct('deal', `${inv.no}: ${logText}`, inv.id); C.route();
 }
 async function savePriv(inv, mut) { const p = privOf(inv.id); mut(p); p.updatedAt = nowIso(); p.co = inv.co; p.no = inv.no; await F.setDoc(D('private', inv.id), C.clean(p)); ST.priv.set(inv.id, p); }
 
@@ -217,7 +217,7 @@ async function saveEnq(e, v, isNew) {
   const id = e.id || uid(); const o = { ...e, id, customer: v.customer.trim(), customerKey: (C.findCust(v.customer) || {}).id || E.custKey(v.customer), phone: v.phone.trim(), country: v.country.trim(), port: v.port.trim(), qty: num(v.qty) || 1, wants: v.wants.trim(), quoted: num(v.quoted) || '', cur: v.cur, status: v.status, followUp: v.followUp, book: v.book, updatedAt: nowIso() };
   if (isNew) Object.assign(o, { createdBy: ST.user.uid, createdByName: me(), createdAt: nowIso() });
   if (v.note && v.note.trim()) o.notes = [...(e.notes || []), { at: nowIso(), by: me(), t: v.note.trim() }];
-  await F.setDoc(D('enquiries', id), C.clean(o)); ST.enq.set(id, o); C.toast('Enquiry saved'); return o;
+  await F.setDoc(D('enquiries', id), C.clean(o)); ST.enq.set(id, o); C.toast('Enquiry saved'); C.logAct('enquiry', `${isNew ? 'New enquiry' : 'Updated enquiry'}: ${o.customer}${o.wants ? ' · ' + o.wants : ''}`); return o;
 }
 
 /* ---------- suppliers & stock ---------- */

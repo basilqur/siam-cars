@@ -76,6 +76,14 @@ service cloud.firestore {
       allow update: if admin() || (active() && resource.data.createdBy == request.auth.uid && request.resource.data.createdBy == request.auth.uid);
       allow delete: if admin() || (active() && resource.data.createdBy == request.auth.uid);
     }
+    // Who is online: each person writes only their own line; only admins read them.
+    match /presence/{uid} { allow read: if admin(); allow write: if active() && request.auth.uid == uid; }
+    // Activity log: everyone adds lines about themselves; nobody can change or delete them; only admins read.
+    match /activity/{id} {
+      allow read: if admin();
+      allow create: if active() && request.resource.data.uid == request.auth.uid;
+      allow update, delete: if false;
+    }
     match /counters/{id} { allow read, write: if active(); }
     // Logos and stamps: anyone may fetch one by its id (they are printed on every invoice anyway); only signed-in people can list them.
     match /assets/{id} { allow get: if true; allow list: if active(); allow write: if admin(); }

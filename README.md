@@ -223,3 +223,12 @@ git push
 
 ### Version 2.7.4
 - Sign-in screen works better on phones: no automatic capital letters or autocorrect in the username and password, and a **Show** button to check the password before signing in.
+
+### Version 2.8: Activity
+- New admin page **Activity**:
+  - **Online now:** who has the portal open, what they are doing right now (e.g. "Making an invoice for OMNICAD GHANA LIMITED", "Looking at RM-PI-2026-0004") and on which device (iPhone, Android, Windows… and whether it's the home-screen app).
+  - **Everyone · last seen** for all logins.
+  - **Log** of what everyone did, newest first, grouped by day, filterable by person and type: signed in/out, started drafts, issued, voided, unlocked, deleted, payments and deal updates, PDFs and links sent, enquiries, customer edits, new logins, imports. Invoice lines link to the invoice.
+- **Staff & logins** has a **Last seen** column.
+- Staff can't read the log or anyone's status, and nobody can edit or delete log lines.
+- **Rules changed**: run `firebase deploy --only firestore:rules`.

@@ -55,8 +55,8 @@ export async function sharePdf(inv, btn) {
     set('Making PDF…'); const blob = await makePdf(inv, (i, n) => set(`Making PDF… ${i}/${n}`)); const name = pdfName(inv);
     const file = new File([blob], name, { type: 'application/pdf' });
     if (isPhone() && navigator.canShare && navigator.canShare({ files: [file] })) {
-      try { await navigator.share({ files: [file], title: name.replace(/\.pdf$/, '') }); } catch (e) { if (e.name !== 'AbortError') throw e; }
-    } else { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000); C.toast('PDF downloaded'); }
+      try { await navigator.share({ files: [file], title: name.replace(/\.pdf$/, '') }); C.logAct('share', `Shared the PDF of ${inv.no}`, inv.id); } catch (e) { if (e.name !== 'AbortError') throw e; }
+    } else { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000); C.toast('PDF downloaded'); C.logAct('share', `Downloaded the PDF of ${inv.no}`, inv.id); }
   } catch (e) { console.warn(e); C.toast('Could not make the PDF: ' + (e.message || e), true); }
   finally { if (btn) { btn.disabled = false; btn.innerHTML = old; } }
 }
@@ -102,7 +102,7 @@ async function ensureShare(inv) {
   const jpg = await cardJpeg(inv, co);
   const b = F.writeBatch(ST.db); b.set(D('shares', sid), C.clean(sh)); b.set(D('shareimg', sid), { jpg: jpg.split(',')[1], at: nowIso() });
   b.update(D('invoices', inv.id), { share: { sid, at: nowIso() }, updatedAt: nowIso() }); await b.commit();
-  inv.share = { sid }; const live = ST.invoices.get(inv.id); if (live) live.share = { sid }; return sh;
+  inv.share = { sid }; const live = ST.invoices.get(inv.id); if (live) live.share = { sid }; C.logAct('share', `Created a share link for ${inv.no}`, inv.id); return sh;
 }
 const msgText = (inv, url) => { const co = ST.settings.co[inv.co] || {}; const T = E.totals(inv); return `${(E.DOCS[inv.type] || {}).t || 'Invoice'} ${inv.no} from ${co.legal || ''}\n${inv.currency} ${fmt(T.total, inv.currency)} ${inv.incoterm || ''}\n\nView and download: ${url}`; };
 const waDigits = p => String(p || '').replace(/[^\d]/g, '').replace(/^00/, '');
@@ -121,7 +121,7 @@ export function shareModal(inv) {
     const sb = $('#shSend', host); if (sb) sb.onclick = async () => { try { await navigator.share({ title: sh.title, text: txt.replace(/\n\nView and download: .*$/, '\nView and download:'), url }); } catch (e) { if (e.name !== 'AbortError') C.toast(e.message, true); } };
     $('#shCopy', host).onclick = async () => { try { await navigator.clipboard.writeText(txt); C.toast('Message and link copied'); } catch (e) { C.toast('Copy failed: select the link and copy it', true); } };
     $('#shOff', host).onclick = () => toggle(sh, false); };
-  const toggle = async (sh, on) => { try { await F.updateDoc(D('shares', sh.sid), { active: on }); sh.active = on; draw(sh); C.toast(on ? 'Link is on' : 'Link switched off'); } catch (e) { C.toast(C.errMsg(e), true); } };
+  const toggle = async (sh, on) => { try { await F.updateDoc(D('shares', sh.sid), { active: on }); sh.active = on; draw(sh); C.toast(on ? 'Link is on' : 'Link switched off'); C.logAct('share', `${on ? 'Switched on' : 'Switched off'} the link for ${inv.no}`, inv.id); } catch (e) { C.toast(C.errMsg(e), true); } };
   $('#shMake', body).onclick = async e => { const b = e.currentTarget; b.disabled = true; b.textContent = 'Preparing…'; try { draw(await ensureShare(inv)); } catch (er) { console.warn(er); C.toast(C.errMsg(er), true); b.disabled = false; b.textContent = 'Create the link'; } };
   if (inv.share?.sid) $('#shMake', body).click();
 }
