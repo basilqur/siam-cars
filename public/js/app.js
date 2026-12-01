@@ -10,7 +10,7 @@ const { $, $$, esc, num, fmt, fdate, ddmmyyyy, today, clone, getP, setP, uid } =
 
 const ASSET = { roniLogo: 'img/roni-logo.png', roniStamp: 'img/roni-stamp.png', siamStamp: 'img/siam-stamp.png' };
 const LOGIN_DOMAIN = 'users.siamcars.app';
-const ST = { app: null, auth: null, db: null, cfg: null, emu: false, user: null, prof: null, settings: E.defaultSettings(), assets: new Map(), secret: '', secretFp: '', invoices: new Map(), customers: new Map(), users: new Map(), unsub: [], ready: { s: 0, i: 0, c: 0 }, view: '', ed: null, edDirty: false, pendingNew: null, f: { q: '', co: '', status: '', by: '', from: '', to: '' }, cq: '', limit: 300, imp: null, setTab: '', book: 'main', changed: new Set(), presence: new Map(), acts: new Map(), actF: { by: '', kind: '' }, edShow: new Set(), edFrom: '', priv: new Map(), suppliers: new Map(), stock: new Map(), stockCost: new Map(), enq: new Map() };
+const ST = { app: null, auth: null, db: null, cfg: null, emu: false, user: null, prof: null, settings: E.defaultSettings(), assets: new Map(), secret: '', secretFp: '', invoices: new Map(), customers: new Map(), users: new Map(), unsub: [], ready: { s: 0, i: 0, c: 0 }, view: '', ed: null, edDirty: false, pendingNew: null, f: { q: '', co: '', status: '', by: '', from: '', to: '' }, cq: '', limit: 300, imp: null, setTab: '', book: 'main', changed: new Set(), caps: (() => { try { return new Set(JSON.parse(localStorage.getItem('sc.caps') || '[]')); } catch (e) { return new Set(); } })(), presence: new Map(), acts: new Map(), actF: { by: '', kind: '' }, edShow: new Set(), edFrom: '', priv: new Map(), suppliers: new Map(), stock: new Map(), stockCost: new Map(), enq: new Map() };
 const root = () => $('#root');
 const BOOKS = () => ST.settings.books || [{ id: 'main', name: 'ALL CUSTOMERS' }, { id: 'dubai', name: 'DUBAI ALL CUSTOMERS' }];
 const bookName = id => (BOOKS().find(b => b.id === id) || { name: id }).name;
@@ -278,7 +278,7 @@ function itemCard(o) {
   if (it.kind === 'vehicle') return `<div class="item veh"><div class="ih"><b>${o.no} · Vehicle</b>${amt}${acts}</div><div class="ig">
     ${ifld(it, 'Make', 'make', { combo: 'make' })}${ifld(it, 'Model', 'model', { ph: 'HILUX REVO' })}${ifld(it, 'Variant / grade', 'variant', { ph: 'Rocco 2.8' })}
     ${ifld(it, 'Model year', 'year')}${ifld(it, 'Condition', 'cond', { sel: ['Brand new', 'Used', 'Reconditioned', 'Demo / ex-display'] })}${ifld(it, 'Fuel', 'fuel', { combo: 'fuel' })}
-    ${ifld(it, 'Body type', 'body', { combo: 'body' })}${ifld(it, 'Engine (cc)', 'engine', { ph: '2800' })}${ifld(it, 'Transmission', 'trans', { combo: 'trans' })}
+    ${ifld(it, 'Body type', 'body', { combo: 'body' })}${ifld(it, 'Engine (cc)', 'engine', { ph: '2800' })}${ifld(it, 'Transmission', 'trans', { sel: [['', '— choose —'], 'Automatic (A/T)', 'Manual (M/T)', ...(it.trans && !['Automatic (A/T)', 'Manual (M/T)'].includes(it.trans) ? [it.trans] : [])] })}
     ${ifld(it, 'Drive', 'drive', { sel: ['', '4x2', '4x4', 'AWD', '2WD', 'FWD', 'RWD'] })}${ifld(it, 'Steering', 'steer', { sel: ['RHD', 'LHD'] })}${ifld(it, 'Colour', 'color', { combo: 'color' })}
     ${ifld(it, 'Quantity', 'qty', { type: 'number' })}${ifld(it, `Unit price (${cur})`, 'price', { type: 'number', cls: 'w2' })}
     ${num(it.qty) > 1 ? unitsField(it) : ifld(it, 'Chassis / VIN', 'vin', { cls: 'w2' }) + ifld(it, 'Engine no.', 'engineNo')}
@@ -309,7 +309,7 @@ function viewEditor(id, custKeyArg) {
   ed.addEventListener('input', onEdInput); ed.addEventListener('change', onEdChange); ed.addEventListener('click', onEdClick);
 }
 const SECS = [['doc', 'Document'], ['bill', 'Buyer & consignee'], ['ship', 'Shipment'], ['items', 'Vehicles, accessories & charges'], ['pay', 'Payment'], ['notes', 'Terms & notes']];
-function nextBtn(k) { const i = SECS.findIndex(x => x[0] === k); const nx = SECS[i + 1]; return `<div class="secnext">${nx ? `<button type="button" class="btn sm dark" data-next="${nx[0]}">Next: ${esc(nx[1])} ↓</button>` : '<button type="button" class="btn sm dark" data-next="done">Done: check the preview and issue</button>'}</div>`; }
+function nextBtn(k, sk) { sk = sk || k; const i = SECS.findIndex(x => x[0] === k); const nx = SECS[i + 1]; return `<div class="secnext"><label class="capsw" title="Write everything in this section in capital letters"><input type="checkbox" data-caps="${sk}" ${ST.caps.has(sk) ? 'checked' : ''}><span>ALL CAPS</span></label>${nx ? `<button type="button" class="btn sm dark" data-next="${nx[0]}">Next: ${esc(nx[1])} ↓</button>` : '<button type="button" class="btn sm dark" data-next="done">Done: check the preview and issue</button>'}</div>`; }
 function optRow() { const chips = []; let h = ''; return { add(key, label, has, html) { if (has || ST.edShow.has(key)) h += html; else chips.push(`<button type="button" class="addf" data-addf="${key}">+ ${label}</button>`); }, html() { return h + (chips.length ? `<div class="w2 addfs">${chips.join('')}</div>` : ''); } }; }
 function docSec(inv, co, doc, a) {
   const bankOpts = [['', '— No bank details —'], ...co.banks.map(b => [b.id, b.label || b.bank])]; const r = optRow();
@@ -356,7 +356,7 @@ function paySec(inv, doc) {
     ${fld('', 'terms', { ta: 1, cls: 'w2', rows: 2 })}
     <label class="f"><span>Advance already received?</span><select id="advPick"><option value="no" ${adv ? '' : 'selected'}>No</option><option value="yes" ${adv ? 'selected' : ''}>Yes</option></select></label>${adv ? fld(`Amount received (${inv.currency})`, 'advance', { type: 'number', ph: '0.00' }) : '<span></span>'}
     ${r.html()}
-    <div class="w2">${ck('Apply company stamp & signature (added when issued)', 'stamp')}${doc.sign ? ck('Show buyer acceptance signature box', 'buyerSign') : ''}</div></div>${nextBtn('notes')}`;
+    <div class="w2">${ck('Apply company stamp & signature (added when issued)', 'stamp')}${doc.sign ? ck('Show buyer acceptance signature box', 'buyerSign') : ''}</div></div>${nextBtn('notes', 'pay')}`;
 }
 function renderEditor() {
   initCombos();
@@ -381,8 +381,13 @@ function renderEditor() {
 let pvT, pvForce = 0; function preview() { clearTimeout(pvT); pvT = setTimeout(() => { const h = $('#prevHost'); if (!h || !ST.ed) return; if (!h.clientWidth && !pvForce) return; pvForce = 0; const s = Math.min(1, (h.clientWidth - 4) / E.PW); E.renderInto(h, ST.ed, s > 0 ? s : 0.6); }, 160); }
 let svT; function dirty() { ST.edDirty = true; const l = $('#savedLbl'); if (l) l.textContent = 'Unsaved changes'; clearTimeout(svT); svT = setTimeout(() => saveDraft(), 1200); preview(); }
 const RERENDER = new Set(['type', 'cons.same', 'notify.on', 'currency', 'bankId', 'fxRate', 'billTo.name']);
+const capsOk = t => (t.tagName === 'TEXTAREA' || t.type === 'text') && !/mail/i.test((t.dataset.b || t.dataset.f || '')) && !t.closest('.capsw');
+function capsOn(t) { const d = t.closest && t.closest('details.sec'); return d && ST.caps.has(d.dataset.s); }
+function upIt(t) { const v = t.value, up = v.toUpperCase(); if (v === up) return false; const a = t.selectionStart, b = t.selectionEnd; t.value = up; try { if (document.activeElement === t) t.setSelectionRange(a, b); } catch (e) { } return true; }
 function onEdInput(e) {
   const t = e.target; const inv = ST.ed; if (!inv) return;
+  if (t.dataset.caps !== undefined) return;
+  if (capsOk(t) && capsOn(t)) upIt(t);
   if (t.id === 'advPick') { if (t.value === 'yes') { ST.edShow.add('adv'); renderEditor(); const a = $('[data-b="advance"]'); if (a) a.focus(); } else { ST.edShow.delete('adv'); inv.advance = ''; renderEditor(); dirty(); } return; }
   if (t.id === 'termsPick') { if (t.value) { inv.terms = t.value; const ta = $('[data-b="terms"]'); if (ta) ta.value = t.value; t.value = ''; dirty(); } return; }
   if (t.dataset.b) { setP(inv, t.dataset.b, t.type === 'checkbox' ? t.checked : t.value); if (t.dataset.b === 'book') inv.bookSet = true; if (t.dataset.b === 'billTo.name') { const s = $('#sumBill'); } if (RERENDER.has(t.dataset.b) && t.dataset.b !== 'billTo.name') renderEditor(); dirty(); return; }
@@ -391,6 +396,7 @@ function onEdInput(e) {
   if (t.dataset.note) { inv.notes[t.dataset.note] = t.checked; dirty(); }
 }
 function onEdChange(e) { const t = e.target;
+  if (t.dataset.caps) { const k = t.dataset.caps; if (t.checked) ST.caps.add(k); else ST.caps.delete(k); try { localStorage.setItem('sc.caps', JSON.stringify([...ST.caps])); } catch (er) { } if (t.checked) { const d = t.closest('details.sec'); let n = 0; $$('input,textarea', d).forEach(el => { if (capsOk(el) && upIt(el)) { n++; el.dispatchEvent(new Event('input', { bubbles: true })); } }); if (n) toast(`${n} field${n > 1 ? 's' : ''} changed to capitals`); } return; }
   if (t.dataset.i && t.dataset.f === 'fuel') { setTimeout(renderEditor, 0); return; }
   if ((t.dataset.b === 'ship.dest' || t.dataset.b === 'ship.polCountry' || t.dataset.b === 'billTo.country') && PORTS) { const a = CALIAS[String(t.value).trim().toLowerCase()]; if (a) { t.value = a; setP(ST.ed, t.dataset.b, a); dirty(); } }
   if (t.dataset.b === 'ship.dest' || t.dataset.b === 'ship.polCountry') { const pk = t.dataset.b === 'ship.dest' ? 'ship.pod' : 'ship.pol'; loadPorts().then(() => { const c = countryOf(t.value); if (!c) return; const cur = getP(ST.ed, pk); const lst = (PORTS.ports[c] || []).map(p => p[0]).concat((PORTS.transit[c] || []).map(([n, cc]) => n + ', ' + cc)); if (cur && !lst.some(x => x.toLowerCase() === String(cur).toLowerCase())) { setP(ST.ed, pk, ''); const el = $('#f-' + pk.replace('.', '-')); if (el) el.value = ''; dirty(); } if (lst.length === 1 && !getP(ST.ed, pk)) { setP(ST.ed, pk, lst[0]); const el = $('#f-' + pk.replace('.', '-')); if (el) el.value = lst[0]; dirty(); } }); } if (t.dataset.b === 'billTo.name') { const val = t.value; setTimeout(() => { const c = findCust(val); if (!c) return; if (!ST.ed.billTo.addr && !ST.ed.billTo.phone) { fillFromCustomer(c, false); toast('Filled from ' + (c.lastNo ? 'last invoice ' + c.lastNo : 'customer file')); } else renderEditor(); }, 0); } }

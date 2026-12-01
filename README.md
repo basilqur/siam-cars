@@ -232,3 +232,7 @@ git push
 - **Staff & logins** has a **Last seen** column.
 - Staff can't read the log or anyone's status, and nobody can edit or delete log lines.
 - **Rules changed**: run `firebase deploy --only firestore:rules`.
+
+### Version 2.9
+- **ALL CAPS** switch at the bottom of each section of the invoice form (Document, Buyer & consignee, Shipment, Vehicles, Payment). Turning it on changes what's already typed in that section to capitals and keeps new typing in capitals. E-mail addresses are left as typed. Each switch is remembered on that device.
+- **Transmission** is now a simple choice: Automatic (A/T) or Manual (M/T). Older invoices that say something else keep their wording.

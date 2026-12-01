@@ -55,7 +55,7 @@ export const LISTS = {
   make: ['TOYOTA', 'ISUZU', 'FORD', 'NISSAN', 'MITSUBISHI', 'MAZDA', 'HONDA', 'SUZUKI', 'BYD', 'MG', 'HYUNDAI', 'KIA', 'LEXUS', 'MERCEDES-BENZ', 'BMW', 'CHEVROLET', 'HINO'],
   fuel: ['Diesel', 'Petrol', 'Hybrid', 'Plug-in hybrid', 'Electric', 'LPG'],
   body: ['Double cabin', 'Single cabin', 'Smart cabin', 'Extra / space cabin', 'SUV', 'Sedan', 'Hatchback', 'Van', 'Minibus', 'Truck', 'Cab chassis'],
-  trans: ['6-speed automatic', '6-speed manual', '5-speed manual', 'Automatic', 'Manual', 'CVT', '8-speed automatic', '10-speed automatic', 'e-CVT'],
+  trans: ['Automatic (A/T)', 'Manual (M/T)'],
   color: ['Pearl White Crystal', 'Super White', 'Silver Metallic', 'Grey Metallic', 'Attitude Black', 'Emotional Red', 'Oxide Bronze', 'Dark Blue'],
   charge: ['Freight / shipping to destination port', 'Marine insurance', 'Pre-shipment inspection', 'Export documentation & certificate', 'Inland transport to port', 'Port handling & loading', 'Container stuffing & lashing', 'Registration & export plates', 'Courier of original documents', 'Bank charges'],
   by: ['RORO', 'Container 20ft', 'Container 40ft HC', 'Shared container', 'Air freight', 'Land / truck', 'Self-drive / local delivery'],
