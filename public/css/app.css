@@ -570,3 +570,26 @@ body.noscroll{overflow:hidden}
 .capsw input{width:18px;height:18px;accent-color:var(--ink);margin:0}
 .capsw:has(input:checked){color:var(--ink)}
 @media(max-width:900px){.secnext{flex-wrap:wrap}.secnext .btn{width:auto;flex:1 1 200px}}
+/* v2.9.1 — everything on the invoice in capitals, and the invoice form shows capitals */
+.page,.page *{text-transform:uppercase}
+#editor input[type=text],#editor textarea,#editor select,#editor input::placeholder,#editor textarea::placeholder{text-transform:uppercase}
+.combo-opt span{text-transform:uppercase}
+.page .dt,.page .legal{text-transform:none}
+/* v3.0 — editable preview */
+.pl .ln{display:block;white-space:pre-line}
+.pl .ln.nf{margin-top:2.2mm}.pl .ln.nf>span:first-child{display:block;font-weight:600}
+.page u{text-decoration-thickness:.08em;text-underline-offset:.14em}
+#prevHost.editable [data-k]{cursor:text;border-radius:2px;transition:box-shadow .12s}
+#prevHost.editable [data-k]:hover{box-shadow:0 0 0 1.5px rgba(46,111,212,.55)}
+#prevHost.editable [data-k]:not([data-ke]):hover{box-shadow:0 0 0 1.5px rgba(150,150,150,.6)}
+#prevHost [data-k][contenteditable]{outline:2px solid #2e6fd4;outline-offset:1px;box-shadow:none!important;background:rgba(46,111,212,.06);cursor:text}
+.fmtbar{position:fixed;z-index:95;display:flex;flex-wrap:wrap;align-items:center;gap:4px;background:#121417;color:#fff;border-radius:12px;padding:6px;box-shadow:0 10px 30px rgba(0,0,0,.35);max-width:calc(100vw - 16px)}
+.fmtbar button{min-width:36px;height:36px;border:0;border-radius:8px;background:#1f2228;color:#fff;font:700 15px/1 Inter,system-ui,sans-serif;cursor:pointer;display:inline-grid;place-items:center;padding:0 8px}
+.fmtbar button:hover{background:#2c3038}
+.fmtbar button.on{background:#c49a45;color:#121417}
+.fmtbar .sw{width:24px;min-width:24px;height:24px;border-radius:50%;border:2px solid #fff;padding:0}
+.fmtbar .sep{width:1px;height:24px;background:#3a3e46;margin:0 2px}
+.fmtbar .done{background:#c49a45;color:#121417;padding:0 12px}
+.fmtbar .lock{font:600 12px/1.3 Inter,sans-serif;color:#c9ced6;padding:0 6px;max-width:220px}
+.prevtip{font-size:12.5px;color:#4a4e57;margin:0 0 8px;display:flex;gap:6px;align-items:center}
+.fmtbar[hidden]{display:none!important}

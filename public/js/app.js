@@ -6,6 +6,7 @@ const F = guardF(F0, () => !!(ST && ST.pv));
 import * as E from './engine.js';
 import * as DL from './deals.js';
 import { initShare, shareModal, viewShare } from './share.js';
+import { initInline, attach as attachInline, isEditingPreview, commit as commitInline } from './inlineedit.js';
 const { $, $$, esc, num, fmt, fdate, ddmmyyyy, today, clone, getP, setP, uid } = E;
 
 const ASSET = { roniLogo: 'img/roni-logo.png', roniStamp: 'img/roni-stamp.png', siamStamp: 'img/siam-stamp.png' };
@@ -267,7 +268,7 @@ const unitCount = it => { const n = E.unitsOf(it).length, q = num(it.qty); retur
 function unitsField(it) { const q = num(it.qty); return `<label class="f full"><span>Units: one line each, <i>VIN · engine no. · colour</i> (paste the columns from Excel) ${unitCount(it)}</span><textarea data-units="${it.id}" rows="${Math.min(14, Math.max(3, q))}" class="mono" spellcheck="false" placeholder="MR0KA3CC901177301	1GD1234567	Super White">${esc(E.unitsText(it))}</textarea></label>`; }
 function vOpt(it) { const sh = k => ST.edShow.has('v:' + it.id + ':' + k); const chips = []; let h = '';
   const o = (k, label, has, html) => { if (has || sh(k)) h += html; else chips.push(`<button type="button" class="addf" data-addf="v:${it.id}:${k}">+ ${label}</button>`); };
-  o('mileage', 'Mileage', !!String(it.mileage || '').trim() || (it.cond && it.cond !== 'Brand new'), ifld(it, 'Mileage (km)', 'mileage'));
+  o('mileage', 'Mileage', !!String(it.mileage || '').trim() || (it.cond && it.cond !== 'Brand new'), ifld(it, 'Mileage (KMS)', 'mileage'));
   o('battery', 'Battery', !!String(it.battery || '').trim() || /electric|hybrid/i.test(it.fuel || ''), ifld(it, 'Battery (EV / hybrid)', 'battery', { cls: 'w2', ph: '49.92 kWh BYD Blade' }));
   o('hs', 'HS code', !!String(it.hs || '').trim(), ifld(it, 'HS code', 'hs', { ph: '8704.21' }));
   o('extra', 'Extra specs', !!String(it.extra || '').trim(), ifld(it, 'Extra specs (one per line, e.g. Seats: 5)', 'extra', { cls: 'full', ta: 1, rows: 2 }));
@@ -296,8 +297,8 @@ function viewEditor(id, custKeyArg) {
   if (ST.ed && ST.settings.co[ST.ed.co] && ST.settings.co[ST.ed.co].archiveOnly) ST.ed.co = E.liveCoKeys(ST.settings)[0];
   if (ST.view !== 'edit') { ST.edFrom = ST.prevHash || ''; ST.edShow = new Set(); }
   ST.view = 'edit';
-  const main = shell(id ? 'invoices' : 'new', `<div class="edwrap"><div class="edcol"><div class="edbar"><button class="btn sm ghost" id="eBack" title="Go back (your draft is kept)">← Back</button><span class="saved" id="savedLbl">${ST.ed.createdAt ? 'Draft saved' : 'Not saved yet'}</span><button class="btn sm mshow" id="ePrev">Preview</button><div class="edacts"><button class="btn sm" id="ePrint">Print<span class="dl"> draft</span></button>${ST.ed.createdAt ? '<button class="btn sm danger" id="eDel" aria-label="Delete draft"><span class="dl">Delete draft</span><span class="ml">Delete</span></button>' : ''}<button class="btn sm dark" id="eDone">Save<span class="dl"> & close</span></button><button class="btn pri" id="eIssue">Issue<span class="dl"> invoice</span></button></div></div><div id="editor"></div></div><div class="prevcol" id="prevCol"><div class="prevhd mshow"><b>Preview</b><button class="btn sm dark" id="ePrevX">Close preview</button></div><div class="pages" id="prevHost"></div></div></div>`);
-  renderEditor(); preview();
+  const main = shell(id ? 'invoices' : 'new', `<div class="edwrap"><div class="edcol"><div class="edbar"><button class="btn sm ghost" id="eBack" title="Go back (your draft is kept)">← Back</button><span class="saved" id="savedLbl">${ST.ed.createdAt ? 'Draft saved' : 'Not saved yet'}</span><button class="btn sm mshow" id="ePrev">Preview</button><div class="edacts"><button class="btn sm" id="ePrint">Print<span class="dl"> draft</span></button>${ST.ed.createdAt ? '<button class="btn sm danger" id="eDel" aria-label="Delete draft"><span class="dl">Delete draft</span><span class="ml">Delete</span></button>' : ''}<button class="btn sm dark" id="eDone">Save<span class="dl"> & close</span></button><button class="btn pri" id="eIssue">Issue<span class="dl"> invoice</span></button></div></div><div id="editor"></div></div><div class="prevcol" id="prevCol"><div class="prevhd mshow"><b>Preview</b><button class="btn sm dark" id="ePrevX">Close preview</button></div><p class="prevtip">Click any text on the invoice to make it bold, underlined, bigger or coloured, or to change the words. Prices, totals and numbers stay locked.</p><div class="pages" id="prevHost"></div></div></div>`);
+  renderEditor(); preview(); attachInline($('#prevHost'));
   $('#ePrint').onclick = () => printInv(ST.ed);
   const pv = on => { $('#prevCol').classList.toggle('show', on); document.body.classList.toggle('noscroll', on); if (on) { pvForce = 1; preview(); } };
   $('#ePrev').onclick = () => pv(true); $('#ePrevX').onclick = () => pv(false);
@@ -309,7 +310,7 @@ function viewEditor(id, custKeyArg) {
   ed.addEventListener('input', onEdInput); ed.addEventListener('change', onEdChange); ed.addEventListener('click', onEdClick);
 }
 const SECS = [['doc', 'Document'], ['bill', 'Buyer & consignee'], ['ship', 'Shipment'], ['items', 'Vehicles, accessories & charges'], ['pay', 'Payment'], ['notes', 'Terms & notes']];
-function nextBtn(k, sk) { sk = sk || k; const i = SECS.findIndex(x => x[0] === k); const nx = SECS[i + 1]; return `<div class="secnext"><label class="capsw" title="Write everything in this section in capital letters"><input type="checkbox" data-caps="${sk}" ${ST.caps.has(sk) ? 'checked' : ''}><span>ALL CAPS</span></label>${nx ? `<button type="button" class="btn sm dark" data-next="${nx[0]}">Next: ${esc(nx[1])} ↓</button>` : '<button type="button" class="btn sm dark" data-next="done">Done: check the preview and issue</button>'}</div>`; }
+function nextBtn(k, sk) { sk = sk || k; const i = SECS.findIndex(x => x[0] === k); const nx = SECS[i + 1]; return `<div class="secnext">${nx ? `<button type="button" class="btn sm dark" data-next="${nx[0]}">Next: ${esc(nx[1])} ↓</button>` : '<button type="button" class="btn sm dark" data-next="done">Done: check the preview and issue</button>'}</div>`; }
 function optRow() { const chips = []; let h = ''; return { add(key, label, has, html) { if (has || ST.edShow.has(key)) h += html; else chips.push(`<button type="button" class="addf" data-addf="${key}">+ ${label}</button>`); }, html() { return h + (chips.length ? `<div class="w2 addfs">${chips.join('')}</div>` : ''); } }; }
 function docSec(inv, co, doc, a) {
   const bankOpts = [['', '— No bank details —'], ...co.banks.map(b => [b.id, b.label || b.bank])]; const r = optRow();
@@ -378,16 +379,16 @@ function renderEditor() {
     sec('notes', 'Terms & notes', `${E.notesFor(inv, S).length} printed`, `<div class="grid"><div class="w2">${S.notes.filter(n => !n.only || n.only.includes(inv.type)).map(n => `<label class="chk"><input type="checkbox" data-note="${esc(n.id)}" ${(inv.notes[n.id] ?? !!n.d) ? 'checked' : ''}><span><b>${esc(n.t)}</b></span></label>`).join('')}${a ? '<p class="hint">Change the wording in Settings → Notes.</p>' : ''}</div></div>`);
   refreshCustList(); if (keep) window.scrollTo(0, keep); if (fsel) { const el = $(fsel, ed); if (el) { window.__noComboOpen = 1; el.focus(); window.__noComboOpen = 0; try { const L = String(el.value).length; el.setSelectionRange(L, L); } catch (er) { } } }
 }
-let pvT, pvForce = 0; function preview() { clearTimeout(pvT); pvT = setTimeout(() => { const h = $('#prevHost'); if (!h || !ST.ed) return; if (!h.clientWidth && !pvForce) return; pvForce = 0; const s = Math.min(1, (h.clientWidth - 4) / E.PW); E.renderInto(h, ST.ed, s > 0 ? s : 0.6); }, 160); }
+let pvT, pvForce = 0; function preview() { clearTimeout(pvT); pvT = setTimeout(() => { const h = $('#prevHost'); if (!h || !ST.ed) return; if (isEditingPreview()) return; if (!h.clientWidth && !pvForce) return; pvForce = 0; const s = Math.min(1, (h.clientWidth - 4) / E.PW); E.renderInto(h, ST.ed, s > 0 ? s : 0.6); }, 160); }
 let svT; function dirty() { ST.edDirty = true; const l = $('#savedLbl'); if (l) l.textContent = 'Unsaved changes'; clearTimeout(svT); svT = setTimeout(() => saveDraft(), 1200); preview(); }
 const RERENDER = new Set(['type', 'cons.same', 'notify.on', 'currency', 'bankId', 'fxRate', 'billTo.name']);
-const capsOk = t => (t.tagName === 'TEXTAREA' || t.type === 'text') && !/mail/i.test((t.dataset.b || t.dataset.f || '')) && !t.closest('.capsw');
+const capsOk = t => (t.tagName === 'TEXTAREA' || t.type === 'text');
 function capsOn(t) { const d = t.closest && t.closest('details.sec'); return d && ST.caps.has(d.dataset.s); }
 function upIt(t) { const v = t.value, up = v.toUpperCase(); if (v === up) return false; const a = t.selectionStart, b = t.selectionEnd; t.value = up; try { if (document.activeElement === t) t.setSelectionRange(a, b); } catch (e) { } return true; }
 function onEdInput(e) {
   const t = e.target; const inv = ST.ed; if (!inv) return;
   if (t.dataset.caps !== undefined) return;
-  if (capsOk(t) && capsOn(t)) upIt(t);
+  if (capsOk(t)) upIt(t);
   if (t.id === 'advPick') { if (t.value === 'yes') { ST.edShow.add('adv'); renderEditor(); const a = $('[data-b="advance"]'); if (a) a.focus(); } else { ST.edShow.delete('adv'); inv.advance = ''; renderEditor(); dirty(); } return; }
   if (t.id === 'termsPick') { if (t.value) { inv.terms = t.value; const ta = $('[data-b="terms"]'); if (ta) ta.value = t.value; t.value = ''; dirty(); } return; }
   if (t.dataset.b) { setP(inv, t.dataset.b, t.type === 'checkbox' ? t.checked : t.value); if (t.dataset.b === 'book') inv.bookSet = true; if (t.dataset.b === 'billTo.name') { const s = $('#sumBill'); } if (RERENDER.has(t.dataset.b) && t.dataset.b !== 'billTo.name') renderEditor(); dirty(); return; }
@@ -461,6 +462,7 @@ function custFromInv(inv, prev, countInc) {
   return o;
 }
 async function issueInvoice() {
+  if (isEditingPreview()) commitInline();
   if (ST.pv) return toast('Preview only: nothing is saved. Click "Back to me" to make changes.', true);
   const inv = ST.ed; const S = ST.settings, co = S.co[inv.co]; const T = E.totals(inv);
   const probs = []; if (!(inv.billTo.name || '').trim()) probs.push('the buyer name'); if (!inv.date) probs.push('the date'); if (!(T.total > 0)) probs.push('at least one line with a price'); if (inv.items.some(i => i.kind === 'vehicle' && !(num(i.price) > 0))) probs.push('a price for every vehicle');
@@ -741,6 +743,7 @@ async function viewVerify(code) {
   <div class="vfoot">${co.phone ? 'Questions: ' + esc(co.phone) + (co.email ? ' · ' + esc(co.email) : '') + '<br>' : ''}<a class="linkbtn" href="#/v/">Check another code</a> ${back}</div></div></div></div>`;
 }
 
+initInline({ ST, dirty: () => dirty(), renderEditor: () => renderEditor(), preview: () => preview() });
 initShare({ ST, F, logAct: (...x) => logAct(...x), loadScript: (...x) => loadScript(...x), toast, openModal, errMsg, clean, assetSrc, printInv, verifyBase });
 window.SC = { ST, E, printInv };
 if (!window.__noBoot) { window.__booted = 1; boot(); }

@@ -236,3 +236,15 @@ git push
 ### Version 2.9
 - **ALL CAPS** switch at the bottom of each section of the invoice form (Document, Buyer & consignee, Shipment, Vehicles, Payment). Turning it on changes what's already typed in that section to capitals and keeps new typing in capitals. E-mail addresses are left as typed. Each switch is remembered on that device.
 - **Transmission** is now a simple choice: Automatic (A/T) or Manual (M/T). Older invoices that say something else keep their wording.
+
+### Version 2.9.1
+- **Everything on the invoice is in capital letters**: names, addresses, vehicles, shipment, bank details, terms and notes, the same design throughout. The ALL CAPS switches are gone: anything typed in the invoice form is saved in capitals automatically.
+- Mileage shows as **KMS** (e.g. 70,550 KMS).
+
+### Version 3.0: edit the invoice on the preview
+- **Click any text on the invoice preview** (while making or editing a draft) and a toolbar appears: **Bold, Italic, Underline, A− / A+ (size), colours** (black, company colour, gold, red, blue) and **Clear**. Select a word to format just that word, or format the whole piece by clicking a button without selecting.
+- **Change the words right on the preview** for anything that comes from the form (buyer, consignee, shipment, vehicle details, VIN, accessories and charges, payment terms, remarks, prepared by…). Press Enter or **Done**, and the form updates too. Addresses, terms and notes can have several lines (Enter adds a line).
+- **Terms & conditions** wording can be changed for one invoice only, right on the preview. Settings stay as they are.
+- **Locked:** prices, quantities, totals, amount in words, invoice number, dates, bank details and company details (these can be formatted but not retyped), and the security seal.
+- Formatting is saved with the invoice and appears on the issued invoice, the PDF, print and shared links. If a field is later changed in the form, that field goes back to plain text.
+- Everything on the invoice stays in capitals.
