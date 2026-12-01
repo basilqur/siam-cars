@@ -298,6 +298,7 @@ function viewEditor(id, custKeyArg) {
   if (ST.view !== 'edit') { ST.edFrom = ST.prevHash || ''; ST.edShow = new Set(); }
   ST.view = 'edit';
   const main = shell(id ? 'invoices' : 'new', `<div class="edwrap"><div class="edcol"><div class="edbar"><button class="btn sm ghost" id="eBack" title="Go back (your draft is kept)">← Back</button><span class="saved" id="savedLbl">${ST.ed.createdAt ? 'Draft saved' : 'Not saved yet'}</span><button class="btn sm mshow" id="ePrev">Preview</button><div class="edacts"><button class="btn sm" id="ePrint">Print<span class="dl"> draft</span></button>${ST.ed.createdAt ? '<button class="btn sm danger" id="eDel" aria-label="Delete draft"><span class="dl">Delete draft</span><span class="ml">Delete</span></button>' : ''}<button class="btn sm dark" id="eDone">Save<span class="dl"> & close</span></button><button class="btn pri" id="eIssue">Issue<span class="dl"> invoice</span></button></div></div><div id="editor"></div></div><div class="prevcol" id="prevCol"><div class="prevhd mshow"><b>Preview</b><button class="btn sm dark" id="ePrevX">Close preview</button></div><p class="prevtip">Click any text on the invoice to make it bold, underlined, bigger or coloured, or to change the words. Prices, totals and numbers stay locked.</p><div class="pages" id="prevHost"></div></div></div>`);
+  if (E.syncInco(ST.ed) && ST.ed.createdAt) { ST.edDirty = true; clearTimeout(svT); svT = setTimeout(() => saveDraft(), 1200); }
   renderEditor(); preview(); attachInline($('#prevHost'));
   $('#ePrint').onclick = () => printInv(ST.ed);
   const pv = on => { $('#prevCol').classList.toggle('show', on); document.body.classList.toggle('noscroll', on); if (on) { pvForce = 1; preview(); } };
@@ -320,7 +321,7 @@ function docSec(inv, co, doc, a) {
   r.add('branch', 'Sales / branch', !!String(inv.branch || '').trim(), fld('Sales / branch', 'branch'));
   r.add('mark', 'Mark as COPY', inv.mark === 'COPY', fld('Copy mark', 'mark', { sel: ['ORIGINAL', 'COPY'] }));
   return `<div class="grid">${fld('Document type', 'type', { sel: Object.entries(E.DOCS).map(([k, v]) => [k, v.t]) })}${fld('Date', 'date', { type: 'date' })}
-    ${fld('Currency', 'currency', { sel: Object.keys(E.CUR) })}${fld('Incoterm', 'incoterm', { sel: E.INCO })}
+    ${fld('Currency', 'currency', { sel: Object.keys(E.CUR) })}${fld('Incoterm', 'incoterm', { sel: E.incoOpts(inv) })}
     ${fld('Bank account', 'bankId', { sel: bankOpts, cls: isAdmin() ? '' : 'w2' })}${isAdmin() ? fld('Book', 'book', { sel: BOOKS().map(b => [b.id, b.name]) }) : ''}
     ${doc.valid ? fld('Valid for (days)', 'validDays', { type: 'number' }) : ''}${fld('Prepared by', 'preparedBy', { cls: doc.valid ? '' : 'w2' })}
     ${r.html()}</div>${nextBtn('doc')}`;
@@ -380,7 +381,7 @@ function renderEditor() {
   refreshCustList(); if (keep) window.scrollTo(0, keep); if (fsel) { const el = $(fsel, ed); if (el) { window.__noComboOpen = 1; el.focus(); window.__noComboOpen = 0; try { const L = String(el.value).length; el.setSelectionRange(L, L); } catch (er) { } } }
 }
 let pvT, pvForce = 0; function preview() { clearTimeout(pvT); pvT = setTimeout(() => { const h = $('#prevHost'); if (!h || !ST.ed) return; if (isEditingPreview()) return; if (!h.clientWidth && !pvForce) return; pvForce = 0; const s = Math.min(1, (h.clientWidth - 4) / E.PW); E.renderInto(h, ST.ed, s > 0 ? s : 0.6); }, 160); }
-let svT; function dirty() { ST.edDirty = true; const l = $('#savedLbl'); if (l) l.textContent = 'Unsaved changes'; clearTimeout(svT); svT = setTimeout(() => saveDraft(), 1200); preview(); }
+let svT; function dirty() { if (ST.ed && E.syncInco(ST.ed)) { const box = $('#f-incoterm'); if (box) setTimeout(() => renderEditor(), 0); toast(ST.ed.incoterm === 'CFR' ? 'Freight is on this invoice, so the Incoterm is now CFR (no longer FOB/EXW).' : 'No freight line any more: Incoterm back to ' + ST.ed.incoterm + '.'); } ST.edDirty = true; const l = $('#savedLbl'); if (l) l.textContent = 'Unsaved changes'; clearTimeout(svT); svT = setTimeout(() => saveDraft(), 1200); preview(); }
 const RERENDER = new Set(['type', 'cons.same', 'notify.on', 'currency', 'bankId', 'fxRate', 'billTo.name']);
 const capsOk = t => (t.tagName === 'TEXTAREA' || t.type === 'text');
 function capsOn(t) { const d = t.closest && t.closest('details.sec'); return d && ST.caps.has(d.dataset.s); }
@@ -391,6 +392,7 @@ function onEdInput(e) {
   if (capsOk(t)) upIt(t);
   if (t.id === 'advPick') { if (t.value === 'yes') { ST.edShow.add('adv'); renderEditor(); const a = $('[data-b="advance"]'); if (a) a.focus(); } else { ST.edShow.delete('adv'); inv.advance = ''; renderEditor(); dirty(); } return; }
   if (t.id === 'termsPick') { if (t.value) { inv.terms = t.value; const ta = $('[data-b="terms"]'); if (ta) ta.value = t.value; t.value = ''; dirty(); } return; }
+  if (t.dataset.b === 'incoterm') delete inv.incoPrev;
   if (t.dataset.b) { setP(inv, t.dataset.b, t.type === 'checkbox' ? t.checked : t.value); if (t.dataset.b === 'book') inv.bookSet = true; if (t.dataset.b === 'billTo.name') { const s = $('#sumBill'); } if (RERENDER.has(t.dataset.b) && t.dataset.b !== 'billTo.name') renderEditor(); dirty(); return; }
   if (t.dataset.units) { const it = inv.items.find(i => i.id === t.dataset.units); if (!it) return; it.units = E.parseUnits(t.value); it.vin = it.units.map(u => u.vin).filter(Boolean).join('\n'); it.engineNo = it.units.map(u => u.eng).filter(Boolean).join('\n'); const c = $(`[data-ucount="${it.id}"]`); if (c) c.outerHTML = unitCount(it); dirty(); return; }
   if (t.dataset.i) { const it = inv.items.find(i => i.id === t.dataset.i); if (!it) return; const wasMulti = num(it.qty) > 1; it[t.dataset.f] = t.value; if (t.dataset.f === 'qty' && it.kind === 'vehicle') { if ((num(it.qty) > 1) !== wasMulti) { if (num(it.qty) > 1 && !Array.isArray(it.units)) it.units = E.unitsOf(it); renderEditor(); dirty(); return; } const c = $(`[data-ucount="${it.id}"]`); if (c) c.outerHTML = unitCount(it); } const a = $(`[data-amt="${it.id}"]`); if (a) a.textContent = (it.kind === 'disc' ? '− ' : '') + fmt(Math.abs(E.lineAmt(it)), inv.currency); const s = $('#sumItems'); if (s) s.textContent = inv.currency + ' ' + fmt(E.totals(inv).total, inv.currency); if (t.dataset.f === 'parent' || t.dataset.f === 'cond') renderEditor(); dirty(); return; }
@@ -462,6 +464,7 @@ function custFromInv(inv, prev, countInc) {
   return o;
 }
 async function issueInvoice() {
+  if (ST.ed) E.syncInco(ST.ed);
   if (isEditingPreview()) commitInline();
   if (ST.pv) return toast('Preview only: nothing is saved. Click "Back to me" to make changes.', true);
   const inv = ST.ed; const S = ST.settings, co = S.co[inv.co]; const T = E.totals(inv);

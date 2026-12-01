@@ -50,7 +50,17 @@ export function amountWords(v, c) { const neg = v < 0; v = Math.abs(v); const [m
 
 /* ---------- reference data ---------- */
 export const DOCS = { PI: { t: 'Proforma Invoice', valid: 1, sign: 1 }, CI: { t: 'Commercial Invoice' }, SI: { t: 'Sales Invoice' }, TI: { t: 'Tax Invoice', vat: 1 }, QT: { t: 'Quotation', valid: 1, sign: 1 } };
-export const INCO = ['CNF', 'CIF', 'FOB', 'EXW'];
+export const INCO = ['CNF', 'CFR', 'CIF', 'FOB', 'EXW'];
+// Freight on the invoice means the seller pays the sea freight, so FOB / EXW no longer fit: only CFR / CNF (or CIF with insurance).
+export const hasFreight = inv => (inv.items || []).some(i => i.kind === 'charge' && /freight|shipping|ocean|sea\s*fr/i.test(i.desc || ''));
+export const hasInsurance = inv => (inv.items || []).some(i => i.kind === 'charge' && /insurance/i.test(i.desc || ''));
+export const incoOpts = inv => hasFreight(inv) ? ['CFR', 'CNF', ...(hasInsurance(inv) || inv.incoterm === 'CIF' ? ['CIF'] : [])] : INCO;
+export function syncInco(inv) {
+  if (!inv || inv.status !== 'draft') return false;
+  if (hasFreight(inv)) { if (!['CFR', 'CNF', 'CIF'].includes(inv.incoterm)) { inv.incoPrev = inv.incoterm; inv.incoterm = 'CFR'; return true; } return false; }
+  if (inv.incoPrev && ['CFR', 'CNF'].includes(inv.incoterm)) { inv.incoterm = inv.incoPrev; delete inv.incoPrev; return true; }
+  return false;
+}
 export const LISTS = {
   make: ['TOYOTA', 'ISUZU', 'FORD', 'NISSAN', 'MITSUBISHI', 'MAZDA', 'HONDA', 'SUZUKI', 'BYD', 'MG', 'HYUNDAI', 'KIA', 'LEXUS', 'MERCEDES-BENZ', 'BMW', 'CHEVROLET', 'HINO'],
   fuel: ['Diesel', 'Petrol', 'Hybrid', 'Plug-in hybrid', 'Electric', 'LPG'],

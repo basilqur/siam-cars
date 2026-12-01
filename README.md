@@ -248,3 +248,9 @@ git push
 - **Locked:** prices, quantities, totals, amount in words, invoice number, dates, bank details and company details (these can be formatted but not retyped), and the security seal.
 - Formatting is saved with the invoice and appears on the issued invoice, the PDF, print and shared links. If a field is later changed in the form, that field goes back to plain text.
 - Everything on the invoice stays in capitals.
+
+### Version 3.1: CFR
+- New Incoterm **CFR** (Cost and Freight).
+- **Freight on the invoice = no FOB/EXW.** As soon as a freight/shipping line is added, the Incoterm switches to **CFR** by itself and the list only offers **CFR or CNF** (plus **CIF** when there is also an insurance line). Remove the freight line and it goes back to what it was. The total then reads e.g. "TOTAL CFR PARAMARIBO".
+- Drafts opened with freight and FOB/EXW are corrected the same way. Issued invoices are sealed and are not changed. To fix one, use **Unlock to change**, then issue it again.
+- Old-invoice import now recognises CFR separately from CNF.

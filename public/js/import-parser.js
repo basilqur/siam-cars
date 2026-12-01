@@ -214,8 +214,8 @@
     // grand total + incoterm + currency
     for (let r = stop; r < rows.length && r < stop + 6; r++) { const row = rows[r]; const i = row.findIndex(c => c.t && TOTAL_RE.test(N(c.t))); if (i < 0) continue; const nx = row.slice(i + 1).find(c => c.n != null); if (nx && grand == null) { grand = nx.n; grandLbl = row[i].t; } }
     const GL = U(grandLbl);
-    let incoterm = /C\s*&\s*F|C\s*N\s*F|CFR/.test(GL) ? 'CNF' : /CIF/.test(GL) ? 'CIF' : /FOB/.test(GL) ? 'FOB' : /EXW/.test(GL) ? 'EXW' : '';
-    if (!incoterm) incoterm = /\bC\s*&\s*F\b|\bCNF\b|\bCFR\b/.test(AU) ? 'CNF' : /\bCIF\b/.test(AU) ? 'CIF' : items.some(i => i.kind === 'charge' && /FREIGHT|SHIPPING/i.test(i.desc)) ? 'CNF' : 'FOB';
+    let incoterm = /CFR/.test(GL) ? 'CFR' : /C\s*&\s*F|C\s*N\s*F/.test(GL) ? 'CNF' : /CIF/.test(GL) ? 'CIF' : /FOB/.test(GL) ? 'FOB' : /EXW/.test(GL) ? 'EXW' : '';
+    if (!incoterm) incoterm = /\bCFR\b/.test(AU) ? 'CFR' : /\bC\s*&\s*F\b|\bCNF\b/.test(AU) ? 'CNF' : /\bCIF\b/.test(AU) ? 'CIF' : items.some(i => i.kind === 'charge' && /FREIGHT|SHIPPING/i.test(i.desc)) ? 'CNF' : 'FOB';
     const curM = GL.match(/\b(USD|AED|THB|EUR|GBP|SAR|JPY|SGD|AUD)\b/) || AU.match(/TOTAL[^\n]{0,30}\((USD|AED|THB|EUR|GBP|SAR|JPY)\)/);
     const currency = curM ? curM[1] : 'USD';
     // company + type
