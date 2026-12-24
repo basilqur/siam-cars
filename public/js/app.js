@@ -25,7 +25,7 @@ const isAdmin = () => ST.prof && ST.prof.role === 'admin';
 const myName = () => (ST.prof && (ST.prof.name || ST.prof.username)) || '';
 /* ----- who is online and what they did ----- */
 const DEV = (() => { const u = navigator.userAgent; const os = /iPhone|iPad|iPod/.test(u) ? 'iPhone' : /Android/.test(u) ? 'Android' : /Windows/.test(u) ? 'Windows' : /Macintosh|Mac OS/.test(u) ? 'Mac' : 'Other'; const br = /Edg\//.test(u) ? 'Edge' : /CriOS|Chrome\//.test(u) ? 'Chrome' : /FxiOS|Firefox/.test(u) ? 'Firefox' : /Safari\//.test(u) ? 'Safari' : ''; let app = ''; try { app = (matchMedia('(display-mode: standalone)').matches || navigator.standalone) ? ' (home-screen app)' : ''; } catch (e) { } return `${os}${br ? ' · ' + br : ''}${app}`; })();
-function doingNow() { const R = parseRoute(); const r0 = R[0] || 'home'; const inv = R[1] && ST.invoices.get(R[1]); const lab = { home: 'Dashboard', invoices: 'Invoice list', customers: 'Customer list', enquiries: 'Enquiries', vehicles: 'Vehicles', stock: 'Stock list', settings: 'Settings', staff: 'Staff & logins', import: 'Importing old invoices', banks: 'Bank accounts', suppliers: 'Suppliers', activity: 'Activity', v: 'Verify page' };
+function doingNow() { const R = parseRoute(); const r0 = R[0] || 'home'; const inv = R[1] && ST.invoices.get(R[1]); const lab = { home: 'Dashboard', invoices: 'Invoice list', customers: 'Customer list', enquiries: 'Enquiries', vehicles: 'Vehicles', stock: 'Stock list', settings: 'Settings', staff: 'Staff & logins', import: 'Importing old invoices', banks: 'Bank accounts', suppliers: 'Suppliers', activity: 'Activity', hisaab: 'Hisaab', v: 'Verify page' };
   if (r0 === 'new' || r0 === 'edit') return 'Making an invoice' + (ST.ed && (ST.ed.billTo.name || '').trim() ? ' for ' + ST.ed.billTo.name.trim() : '');
   if (r0 === 'inv') return 'Looking at ' + (inv ? (inv.no || 'a draft') + (inv.billTo?.name ? ' · ' + inv.billTo.name : '') : 'an invoice');
   if (r0 === 'deal') return 'Deal & payments' + (inv ? ' · ' + (inv.no || '') + ' · ' + (inv.billTo?.name || '') : '');
@@ -88,11 +88,78 @@ async function boot() {
 const db = () => ST.db;
 const D = (...p) => F.doc(ST.db, ...p);
 async function onAuth(u) {
+  if (HZ && (!u || HZ.dataset.uid !== u.uid)) hisaabOff(false);
   stopListeners(); ST.user = u; ST.prof = null; ST.f = { q: '', co: '', status: '', stage: '', by: '', from: '', to: '' }; ST.cq = ''; ST.ed = null; ST.edDirty = false; ST.imp = null; ST.book = 'main';
   if (!u) { ST.authDone = true; let owner = false; try { owner = (await F.getDoc(D('meta', 'owner'))).exists(); } catch (e) { console.warn(e); owner = true; } ST.noOwner = !owner; if (['v', 's'].includes(parseRoute()[0])) return; return owner ? viewLogin() : viewSetup(); }
   let p = null; try { const s = await F.getDoc(D('users', u.uid)); p = s.exists() ? { ...s.data(), id: u.uid } : null; } catch (e) { console.warn(e); }
   if (!p || !p.active) { if (['v', 's'].includes(parseRoute()[0])) return; root().innerHTML = `<div class="auth"><div class="authcard"><h1>SIAM <i>Invoice Portal</i></h1><p>${p ? 'This login has been switched off.' : 'This login has no access yet.'} Ask the admin to turn it on.</p><button class="btn dark" id="so">Sign out</button></div></div>`; $('#so').onclick = () => F.signOut(ST.auth); return; }
   ST.prof = p; listen(); route(); if (ST.justIn) { ST.justIn = false; logAct('signin', 'Signed in'); }
+  hisaabCheck();
+}
+
+/* ---------- Hisaab (the accounts, from siamhisaab) ----------
+   Hisaab runs unchanged in a frame from /hisaab/, on its own Google Sheet.
+   It signs in with this portal login: the Sheet checks the login with Google
+   and uses only the Hisaab person BASIL linked it to, with that person's
+   accounts. The frame stays loaded while you use other pages, so coming back
+   is instant. Signing out of the portal wipes Hisaab off this device. */
+const HISAAB_API = 'https://script.google.com/macros/s/AKfycbwdE7x-eQCzLaGlB_P5gJMCvlt_e83QQADldacZMd9krwlHCkJ03ZkmeRRu0Hiynlsb/exec';
+let HZ = null;
+window.__hisaabPortal = {
+  uid: () => (ST.user && !ST.pv ? ST.user.uid : ''),
+  name: () => (ST.prof ? ST.prof.name || ST.prof.username || '' : ''),
+  token: () => (ST.user && !ST.pv ? ST.user.getIdToken() : Promise.resolve('')),
+  /* for linking logins in Hisaab's settings — only a portal admin gets the list */
+  users: () => (ST.user && !ST.pv && isAdmin() ? [...ST.users.values()].filter(u => u.active).map(u => ({ uid: u.id, name: u.name || '', username: u.username || '', email: u.email || '' })) : [])
+};
+const hisaabOn = () => !!(ST.user && ST.prof && !ST.pv && ((ST.hisaab && ST.hisaab.uid === ST.user.uid && ST.hisaab.linked) || isAdmin()));
+async function hisaabCheck() {
+  const uid = ST.user && ST.user.uid; if (!uid || ST.pv) return;
+  try { const c = JSON.parse(localStorage.getItem('sc.hisaab.' + uid) || 'null'); if (c && c.uid === uid) { ST.hisaab = c; hzNav(); } } catch (e) { }
+  try {
+    const t = await ST.user.getIdToken();
+    const r = await fetch(HISAAB_API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'portalCheck', portalToken: t }), redirect: 'follow' });
+    const j = await r.json(); if (!ST.user || ST.user.uid !== uid) return;
+    if (j && (j.ok || j.error === 'PORTAL_OFF' || j.error === 'BAD_PORTAL')) {
+      ST.hisaab = { uid, linked: !!(j.ok && j.linked) };
+      try { localStorage.setItem('sc.hisaab.' + uid, JSON.stringify(ST.hisaab)); } catch (e) { }
+      hzNav(); if (document.getElementById('hzSlot') && !hisaabOn()) location.hash = '#/home';
+    }
+  } catch (e) { console.warn('Hisaab check', e); }
+}
+/* the menu item, added or removed in place so nothing else on screen redraws */
+function hzNav() {
+  const nav = document.querySelector('#rail nav'); if (!nav) return;
+  const have = nav.querySelector('a[href="#/hisaab"]'), want = hisaabOn();
+  if (want && !have) { const a = document.createElement('a'); a.href = '#/hisaab'; a.textContent = 'Hisaab'; const after = nav.querySelector('a[href="#/stock"]'); after ? after.after(a) : nav.appendChild(a); }
+  if (!want && have) have.remove();
+}
+function viewHisaab() {
+  if (!hisaabOn()) { location.hash = '#/home'; return; }
+  ST.view = 'hisaab'; shell('hisaab', '<div id="hzSlot"></div>');
+  if (!HZ || !document.body.contains(HZ)) {
+    HZ = document.createElement('div'); HZ.id = 'hisaabHost'; HZ.dataset.uid = ST.user.uid;
+    HZ.innerHTML = '<iframe src="/hisaab/?embed=1" title="Hisaab" allow="clipboard-read; clipboard-write"></iframe>';
+    document.body.appendChild(HZ);
+  }
+  window.scrollTo(0, 0); hisaabPlace();
+}
+/* the frame sits over the page's main area; the menus stay where they are */
+function hisaabPlace() {
+  const on = !!(HZ && document.getElementById('hzSlot'));
+  document.body.classList.toggle('hz-on', on); if (!HZ) return; HZ.hidden = !on; if (!on) return;
+  const m = $('#main'), top = document.querySelector('.mtop'), tab = document.querySelector('.mtab');
+  const vis = el => el && getComputedStyle(el).display !== 'none';
+  const r = m.getBoundingClientRect(), t = vis(top) ? top.getBoundingClientRect().bottom : 0, b = vis(tab) ? tab.getBoundingClientRect().top : innerHeight;
+  Object.assign(HZ.style, { left: r.left + 'px', width: r.width + 'px', top: Math.max(0, t) + 'px', height: Math.max(120, b - Math.max(0, t)) + 'px' });
+}
+window.addEventListener('resize', () => hisaabPlace());
+window.addEventListener('hashchange', () => setTimeout(hisaabPlace, 0));
+function hisaabOff(bye) {
+  if (HZ) { try { const w = HZ.querySelector('iframe').contentWindow; if (bye && w && w.hisaabPortalSignOut) w.hisaabPortalSignOut(); } catch (e) { } HZ.remove(); HZ = null; }
+  document.body.classList.remove('hz-on');
+  try { Object.keys(localStorage).forEach(k => { if (k.indexOf('hisaab.v2') === 0) localStorage.removeItem(k); }); } catch (e) { }
+  ST.hisaab = null;
 }
 function stopListeners() { ST.unsub.forEach(f => { try { f(); } catch (e) { } }); ST.unsub = []; [ST.invoices, ST.customers, ST.users, ST.priv, ST.suppliers, ST.stock, ST.stockCost, ST.enq].forEach(m => m.clear()); ST.ready = { s: 0, i: 0, c: 0 }; }
 let softT; function soft(kind) { clearTimeout(softT); softT = setTimeout(() => { if (ST.pv) pvApply(); else backfillStaff(); const chg = ST.changed; const v = ST.view; const id = parseRoute()[1];
@@ -151,12 +218,13 @@ function route() {
   const adminOnly = ['import', 'staff', 'settings', 'suppliers', 'banks', 'activity'];
   if (adminOnly.includes(r0) && !isAdmin()) { location.hash = '#/invoices'; return; }
   setTimeout(() => presence(), 0);
-  ({ home: DL.viewHome, vehicles: DL.viewVehicles, banks: DL.viewBanks, deals: DL.viewDeals, deal: () => DL.viewDeal(R[1]), enquiries: DL.viewEnquiries, stock: DL.viewStock, suppliers: DL.viewSuppliers, invoices: viewInvoices, inv: () => viewInvoice(R[1]), edit: () => viewEditor(R[1]), new: () => viewEditor(null, R[1]), customers: viewCustomers, cust: () => viewCustomer(R[1]), import: viewImport, staff: viewStaff, settings: viewSettings, activity: viewActivity }[r0] || DL.viewHome)();
+  ({ home: DL.viewHome, vehicles: DL.viewVehicles, banks: DL.viewBanks, deals: DL.viewDeals, deal: () => DL.viewDeal(R[1]), enquiries: DL.viewEnquiries, stock: DL.viewStock, suppliers: DL.viewSuppliers, invoices: viewInvoices, inv: () => viewInvoice(R[1]), edit: () => viewEditor(R[1]), new: () => viewEditor(null, R[1]), customers: viewCustomers, cust: () => viewCustomer(R[1]), import: viewImport, staff: viewStaff, settings: viewSettings, activity: viewActivity, hisaab: viewHisaab }[r0] || DL.viewHome)();
 }
 function pvPicker() { if (ST.pv || !isAdmin()) return ''; const st = [...ST.users.values()].filter(u => u.role !== 'admin' && u.id !== ST.user.uid).sort((x, y) => String(x.name).localeCompare(y.name)); if (!st.length) return '';
   return `<label class="pvpick"><span>Preview as</span><select id="pvPick"><option value="">Me (admin)</option>${st.map(u => `<option value="${esc(u.id)}">${esc(u.name || u.username || u.email)}${u.active ? '' : ' (off)'}</option>`).join('')}</select></label>`; }
 function shell(active, html) {
   const a = isAdmin(); const nav = [['home', a ? 'Today' : 'My work'], ['enquiries', 'Enquiries'], ['invoices', 'Invoices'], ['vehicles', 'Vehicles'], ['customers', 'Customers'], ['stock', a ? 'Supplier stock' : 'Available cars']]; const adm = [['activity', 'Activity'], ['banks', 'Bank accounts'], ['suppliers', 'Suppliers'], ['import', 'Import old invoices'], ['staff', 'Staff & logins'], ['settings', 'Settings']];
+  if (hisaabOn()) nav.push(['hisaab', 'Hisaab']);
   const link = ([k, t]) => `<a href="#/${k}" ${active === k ? 'aria-current="page"' : ''}>${t}</a>`;
   const ico = d => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
   const tab = (k, t, d, extra = '') => `<a href="#/${k}" class="${extra}" ${active === k ? 'aria-current="page"' : ''}>${ico(d)}<span>${t}</span></a>`;
@@ -167,7 +235,8 @@ function shell(active, html) {
   $('#mMenu').onclick = () => drawer(true); $('#mMore').onclick = () => drawer(true); $('#mScrim').onclick = () => drawer(false); $('#rail').addEventListener('click', e => { if (e.target.closest('a')) drawer(false); });
   document.body.classList.remove('noscroll');
   const pb = $('#pvBack'); if (pb) pb.onclick = () => pvStop(); const pp = $('#pvPick'); if (pp) pp.onchange = () => { if (pp.value) pvStart(pp.value); };
-  $('#signout').onclick = async () => { if (ST.pv) return pvStop(); if (ST.view === 'edit' && ST.edDirty) await saveDraft(); if (ST.db && ST.user) { logAct('signout', 'Signed out'); await F.setDoc(D('presence', ST.user.uid), { lastSeen: nowIso(), online: false }, { merge: true }).catch(() => { }); } F.signOut(ST.auth); location.hash = ''; };
+  $('#signout').onclick = async () => { if (ST.pv) return pvStop(); if (ST.view === 'edit' && ST.edDirty) await saveDraft(); hisaabOff(true); if (ST.db && ST.user) { logAct('signout', 'Signed out'); await F.setDoc(D('presence', ST.user.uid), { lastSeen: nowIso(), online: false }, { merge: true }).catch(() => { }); } F.signOut(ST.auth); location.hash = ''; };
+  setTimeout(hisaabPlace, 0);
   return $('#main');
 }
 function cardify(rootEl) { $$('table.tbl', rootEl).forEach(t => { if (t.dataset.lab === String(t.rows.length)) return; const hs = $$('thead th', t).map(th => th.textContent.trim()); $$('tbody tr', t).forEach(tr => { let i = 0; [...tr.cells].forEach(td => { if (!td.hasAttribute('data-label')) td.setAttribute('data-label', hs[i] || ''); i += td.colSpan || 1; }); }); t.dataset.lab = String(t.rows.length); }); }

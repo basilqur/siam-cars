@@ -1,3 +1,5 @@
 node_modules/
 .firebase/
 *-debug.log
+# Hisaab's Google Apps Script: pasted into Google by hand, holds the secret, never on GitHub
+Apps Script/
