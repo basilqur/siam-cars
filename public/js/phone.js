@@ -224,7 +224,7 @@ async function remindSheet() {
   const s = sheet('<div class="phhd"><h2>Reminders</h2></div><div class="phbody" id="phRem"><div class="paywait lite"><span class="phspin"></span></div></div>', { label: 'Reminders' }); const box = $('#phRem', s.el);
   const say = (b, p, x = '') => { box.innerHTML = `<div class="phnote"><b>${b}</b><p>${p}</p>${x}</div>`; };
   if (!canPush()) return say('Add SIAM to your home screen first', 'An iPhone only allows notifications for apps on the home screen. In Safari tap Share, then Add to Home Screen. Open SIAM from there and come back here.');
-  try { const [i] = await Promise.all([ask('remindInfo'), readyPush()]); if (!i || !i.ok) return say('Reminders are not ready yet', i && ['BAD_ACTION', 'NO_REMINDERS', 'AUTH'].includes(i.error) ? 'The new Google script has to be put in place first.' : esc((i && i.message) || 'Try again in a moment.')); R.info = i; }
+  try { const [i] = await Promise.all([ask('remindInfo'), readyPush()]); if (!i || !i.ok) return say('Reminders are not ready yet', i && ['BAD_ACTION', 'NO_REMINDERS', 'AUTH'].includes(i.error) ? 'The new Google script has to be put in place first.' : i && /external_request|UrlFetchApp/.test(i.message || '') ? 'Google has not been given permission yet. In Apps Script, open Reminders, choose <b>allowSiam</b> at the top, press <b>Run</b>, and allow everything it asks.' : esc((i && i.message) || 'Try again in a moment.')); R.info = i; }
   catch (e) { return say('No connection', 'Connect to the internet and open this again.'); }
   const P = { ...R.info.prefs };
   function draw() {
