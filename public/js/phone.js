@@ -8,6 +8,7 @@
    sharing, permissions) is still done by the same code as on the computer. */
 import * as E from './engine.js';
 import * as DL from './deals.js';
+import * as LK from './links.js';
 
 let C, ST;
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -181,7 +182,7 @@ function onClick(e) {
   else if (k === 'hide') { ls.set('sc.hide', ls.get('sc.hide') ? '' : '1'); refreshHome(); }
   else if (k === 'acc') openHisaab(t.dataset.id);
   else if (k === 'signout') via(() => { const b = $('#signout'); if (b) b.click(); });
-  else if (k === 'need') { const f = ST.f; Object.assign(f, { q: '', co: '', status: t.dataset.st || '', stage: t.dataset.sg || '', by: '', from: '', to: '' }); ST.book = C.isAdmin() ? 'all' : ST.book; location.hash = t.dataset.go || '#/invoices'; }
+  else if (k === 'need' && t.dataset.st === 'link') LK.review(); else if (k === 'need') { const f = ST.f; Object.assign(f, { q: '', co: '', status: t.dataset.st || '', stage: t.dataset.sg || '', by: '', from: '', to: '' }); ST.book = C.isAdmin() ? 'all' : ST.book; location.hash = t.dataset.go || '#/invoices'; }
   else if (k === 'edmore') edMore(); else if (k === 'do') { const b = $(t.dataset.sel); closeSheets(); if (b) b.click(); } else if (k === 'invmore') invMore(); else if (k === 'step') step(t.dataset.s); else if (k === 'next') next(); else if (k === 'prev') { const b = $('#ePrev'); if (b) b.click(); }
 }
 document.addEventListener('change', e => { const s = e.target.closest('[data-ph-pv]'); if (!s || !s.value) return; const p = $('#pvPick'); closeSheets(true); if (p) { p.value = s.value; p.dispatchEvent(new Event('change')); } });
@@ -298,7 +299,7 @@ function needs() {
   if (!ST.ready.i) return ''; const A = C.isAdmin(), t = today(); const n = { draft: 0 }; let owed = {};
   ST.invoices.forEach(i => { if (i.status === 'draft' && (A || i.createdBy === ST.user.uid)) n.draft++; }); DL.activeDeals(true).forEach(i => { const k = DL.stageOf(i); n[k] = (n[k] || 0) + 1; const m = DL.money(i); if (m.bal > 0.005) owed[i.currency] = (owed[i.currency] || 0) + m.bal; });
   const fu = [...ST.enq.values()].filter(e => ['new', 'quoted', 'interested'].includes(e.status) && e.followUp && e.followUp <= t).length; const hid = ls.get('sc.hide');
-  const li = [n.draft && ['Drafts to finish', n.draft, 'draft', ''], fu && ['Enquiries to follow up', fu, '', '', '#/enquiries'], n.rel && ['Paid in full: release the originals', n.rel, '', 'rel'], n.pay && ['Waiting for the first payment', n.pay, '', 'pay'], n.full && ['Waiting for the balance', n.full, '', 'full'], n.sup && ['Paid: choose a supplier', n.sup, '', 'sup'], A && n.supPaid && ['Pay the supplier', n.supPaid, '', 'supPaid'], n.load && ['Waiting for loading', n.load, '', 'load']].filter(Boolean);
+  const li = [n.draft && ['Drafts to finish', n.draft, 'draft', ''], fu && ['Enquiries to follow up', fu, '', '', '#/enquiries'], LK.waiting() && ['Payments to link to an invoice', LK.waiting(), 'link', ''], n.rel && ['Paid in full: release the originals', n.rel, '', 'rel'], n.pay && ['Waiting for the first payment', n.pay, '', 'pay'], n.full && ['Waiting for the balance', n.full, '', 'full'], n.sup && ['Paid: choose a supplier', n.sup, '', 'sup'], A && n.supPaid && ['Pay the supplier', n.supPaid, '', 'supPaid'], n.load && ['Waiting for loading', n.load, '', 'load']].filter(Boolean);
   if (!li.length) return ''; const o = Object.entries(owed);
   return `<section class="phsec"><h2>Waiting for you</h2><div class="phcard">${li.map(([l, c, st, sg, go]) => `<button type="button" class="phneed" data-ph="need" data-st="${st}" data-sg="${sg}" data-go="${go || ''}"><b>${c}</b><span>${l}</span>${I(G.chev, 17, 2)}</button>`).join('')}${o.length && !hid ? `<p class="phowe">Customers owe ${o.map(([c, v]) => `<b>${esc(c)} ${fmt(v, c)}</b>`).join(' + ')}</p>` : ''}</div></section>`;
 }
@@ -370,7 +371,7 @@ function pay(o = {}) {
     const l = P.done.line, wait = st.waiting > 0; drawn = false;
     if ($('.paydone', box)) { const w = $('.paydone p.st', box); w.textContent = wait ? (st.net === 'offline' || navigator.onLine === false ? 'Kept on this phone. It sends by itself when you are back online.' : 'Sending to the Sheet…') : 'Saved in the Sheet'; w.classList.toggle('ok', !wait); return; }
     box.innerHTML = `<div class="paydone"><span class="paytick">${I(G.check, 44, 2.6)}</span><b>${esc(l.text.replace(/^[-+]/, ''))}</b><h3>${l.out ? 'paid from' : 'received in'} ${esc(l.account)}</h3><p class="d">${esc(l.details)}</p><p class="d2">${esc(dayName(l.date))} · ${esc(l.payBy === 'BANK' ? 'Bank' : 'Cash')}${ls.get('sc.hide') ? '' : ` · balance now ${esc(P.done.balance)}`}</p><p class="st"></p>
-      <div class="payend"><button type="button" class="phbtn gold" data-p="again">Add another</button><button type="button" class="phbtn dark" data-ph="close">Done</button>${st.canDel ? '<button type="button" class="phbtn quiet" data-p="undo">Undo this payment</button>' : ''}</div></div>`; done(st);
+      <div class="payend"><button type="button" class="phbtn gold" data-p="again">Add another</button><button type="button" class="phbtn dark" data-ph="close">Done</button>${LK.on() && (!l.out || C.isAdmin()) ? '<button type="button" class="phbtn quiet" data-p="link">Link it to an invoice</button>' : ''}${st.canDel ? '<button type="button" class="phbtn quiet" data-p="undo">Undo this payment</button>' : ''}</div></div>`; done(st);
   }
   box.addEventListener('click', e => {
     const k = e.target.closest('[data-k]'); if (k) { key(k.dataset.k); return; }
@@ -380,6 +381,7 @@ function pay(o = {}) {
     if (v === 'out' || v === 'in') P.sign = v === 'out' ? -1 : 1; else if (v === 'CASH' || v === 'BANK') P.pay = v; else if (v === 'save') return save();
     else if (v === 'cur') { const c = P.pay === 'BANK' ? ['AED', 'usd', 'USD', 'EUR'] : ['AED', 'usd']; P.cur = c[(c.indexOf(P.cur) + 1) % c.length]; }
     else if (v === 'again') { P.amt = ''; P.det = ''; P.cur = 'AED'; P.done = null; return paint(); }
+    else if (v === 'link') { const id = P.done.line.id; close(s); return LK.openLine(id); }
     else if (v === 'undo') { const h = hz(); if (h && h.undo(P.done.line.id)) { close(s); C.toast('Undone. Nothing was recorded.'); } else C.toast('Could not undo here. Delete it in Hisaab.', true); return; }
     upd();
   });

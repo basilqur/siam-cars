@@ -6,6 +6,7 @@ const F = guardF(F0, () => !!(ST && ST.pv));
 import * as E from './engine.js';
 import * as DL from './deals.js';
 import * as PH from './phone.js';
+import * as LK from './links.js';
 import { initShare, shareModal, viewShare, sharePdf } from './share.js';
 import { initInline, attach as attachInline, isEditingPreview, commit as commitInline } from './inlineedit.js';
 const { $, $$, esc, num, fmt, fdate, ddmmyyyy, today, clone, getP, setP, uid } = E;
@@ -113,7 +114,8 @@ window.__hisaabPortal = {
   uid: () => (ST.user && !ST.pv ? ST.user.uid : ''),
   name: () => (ST.prof ? ST.prof.name || ST.prof.username || '' : ''),
   token: () => (ST.user && !ST.pv ? ST.user.getIdToken() : Promise.resolve('')),
-  changed: () => PH.hisaabChanged(),
+  changed: () => { PH.hisaabChanged(); LK.changed('hisaab'); },
+  links: () => LK.forHisaab(), openLink: id => LK.openLine(id), away: () => !document.getElementById('hzSlot') && !PH.on(),
   pay: id => PH.payFrom(id),
   /* for linking logins in Hisaab's settings — only a portal admin gets the list */
   users: () => (ST.user && !ST.pv && isAdmin() ? [...ST.users.values()].filter(u => u.active).map(u => ({ uid: u.id, name: u.name || '', username: u.username || '', email: u.email || '' })) : [])
@@ -149,10 +151,10 @@ function viewHisaab() {
 }
 /* on a phone the books are opened quietly behind the home screen, so balances
    are there and a payment can be typed straight away */
-function hisaabWarm() { if (!PH.on() || !hisaabOn() || HZ) return; hisaabFrame(); hisaabPlace(); }
+function hisaabWarm(force) { if (HZ || !hisaabOn() || !(PH.on() || force || (ST.hisaab && ST.hisaab.linked && (document.getElementById('lkReview') || document.querySelector('.lkslot'))))) return; hisaabFrame(); hisaabPlace(); }
 function hisaabFrame() {
   if (!HZ || !document.body.contains(HZ)) {
-    HZ = document.createElement('div'); HZ.id = 'hisaabHost'; HZ.dataset.uid = ST.user.uid;
+    HZ = document.createElement('div'); HZ.id = 'hisaabHost'; HZ.dataset.uid = ST.user.uid; HZ.inert = true;
     HZ.innerHTML = '<iframe src="/hisaab/?embed=1" title="Hisaab" allow="clipboard-read; clipboard-write"></iframe>';
     document.body.appendChild(HZ);
   }
@@ -160,7 +162,7 @@ function hisaabFrame() {
 /* the frame sits over the page's main area; the menus stay where they are */
 function hisaabPlace() {
   const on = !!(HZ && document.getElementById('hzSlot'));
-  document.body.classList.toggle('hz-on', on); if (!HZ) return; const back = !on && PH.on(); HZ.classList.toggle('behind', back); HZ.hidden = !on && !back; if (!on && !back) return;
+  document.body.classList.toggle('hz-on', on); if (!HZ) return; const back = !on; HZ.classList.toggle('behind', back); HZ.inert = back; /* behind a page it can never take the keyboard */ HZ.hidden = !on && !back; if (!on && !back) return;
   const m = $('#main'), top = document.querySelector('.mtop'), tab = document.querySelector('.mtab');
   const vis = el => el && getComputedStyle(el).display !== 'none';
   const r = m.getBoundingClientRect(), t = vis(top) ? top.getBoundingClientRect().bottom : safeTop(), b = vis(tab) ? tab.getBoundingClientRect().top : innerHeight;
@@ -213,7 +215,7 @@ function hisaabOff(bye) {
   ST.hisaab = null;
 }
 function stopListeners() { ST.unsub.forEach(f => { try { f(); } catch (e) { } }); ST.unsub = []; [ST.invoices, ST.customers, ST.users, ST.priv, ST.suppliers, ST.stock, ST.stockCost, ST.enq].forEach(m => m.clear()); ST.ready = { s: 0, i: 0, c: 0 }; }
-let softT; function soft(kind) { if (['invoices', 'enq'].includes(kind)) PH.syncReminders(); clearTimeout(softT); softT = setTimeout(() => { if (ST.pv) pvApply(); else backfillStaff(); const chg = ST.changed; const v = ST.view; const id = parseRoute()[1];
+let softT; function soft(kind) { if (['invoices', 'enq'].includes(kind)) PH.syncReminders(); if (['invoices', 'private', 'suppliers', 'settings'].includes(kind)) LK.changed(); clearTimeout(softT); softT = setTimeout(() => { if (ST.pv) pvApply(); else backfillStaff(); const chg = ST.changed; const v = ST.view; const id = parseRoute()[1];
   if (v === 'invoices') drawList(); else if (v === 'customers') drawCustomers(); else if (v === 'staff') viewStaff(); else if (v === 'activity' && ['presence', 'acts', 'invoices'].includes(kind)) drawActivity(); else if (v === 'loading') route();
   else if ((v === 'inv' || v === 'deal') && (chg.has(id) || (v === 'deal' && kind === 'private'))) route();
   else if (v === 'deals' && ['invoices', 'private'].includes(kind)) DL.drawBoard(); else if (v === 'stock' && ['stock', 'suppliers'].includes(kind)) DL.drawStock(); else if (v === 'enq' && kind === 'enq') DL.drawEnq(); else if (v === 'veh' && kind === 'invoices') DL.drawVehicles(); else if (v === 'banks' && ['invoices', 'settings'].includes(kind)) route();
@@ -299,7 +301,7 @@ function shell(active, html) {
   document.body.classList.remove('noscroll');
   const pb = $('#pvBack'); if (pb) pb.onclick = () => pvStop(); const pp = $('#pvPick'); if (pp) pp.onchange = () => { if (pp.value) pvStart(pp.value); };
   $('#signout').onclick = async () => { if (ST.pv) return pvStop(); const w = PH.waiting(); if (w && !await confirmBox(`<b>${w} Hisaab change${w > 1 ? 's are' : ' is'} still waiting to be sent to the Sheet.</b><br>If you sign out now ${w > 1 ? 'they are' : 'it is'} lost. Wait until you have a connection and the home screen says “Up to date”.`, 'Sign out and lose ' + (w > 1 ? 'them' : 'it'), true)) return; if (ST.view === 'edit' && ST.edDirty) await saveDraft(); await PH.stopReminders(); hisaabOff(true); if (ST.db && ST.user) { logAct('signout', 'Signed out'); await F.setDoc(D('presence', ST.user.uid), { lastSeen: nowIso(), online: false }, { merge: true }).catch(() => { }); } F.signOut(ST.auth); location.hash = ''; };
-  PH.after(active); setTimeout(hisaabPlace, 0); installHint(active);
+  PH.after(active); setTimeout(() => { hisaabPlace(); LK.paintSlots(); }, 0); clearTimeout(shell.w); shell.w = setTimeout(() => hisaabWarm(), PH.on() ? 0 : 1500); installHint(active);
   if (window.ResizeObserver) { if (!shell.ro) shell.ro = new ResizeObserver(() => hisaabPlace()); shell.ro.disconnect(); shell.ro.observe($('#main')); }
   return $('#main');
 }
@@ -353,7 +355,7 @@ function viewInvoice(id) {
   <div class="kv"><b>Date</b><span>${esc(ddmmyyyy(inv.date))}</span><b>Customer</b><span>${cust ? `<a href="#/cust/${esc(cust.id)}">${esc(inv.billTo.name)}</a>` : esc(inv.billTo.name || '—')}</span><b>Book</b><span>${booksOf(inv).map(bookName).map(esc).join(' + ')}</span><b>Destination</b><span>${esc([inv.ship.pod, inv.ship.dest].filter(Boolean).join(', ') || '—')}</span><b>Terms</b><span>${esc(inv.incoterm)} · ${esc(inv.currency)}</span>
   <b>Made by</b><span>${esc(inv.createdByName || userName(inv.createdBy) || '—')}</span>${inv.issuedAt && inv.status !== 'imported' ? `<b>Issued</b><span>${esc(ddmmyyyy(inv.issuedAt))} ${esc(String(inv.issuedAt).slice(11, 16))}${inv.issuedByName && inv.issuedByName !== inv.createdByName ? ' by ' + esc(inv.issuedByName) : ''}</span>` : ''}${inv.code ? `<b>Security code</b><span class="mono">${esc(inv.code)}</span>` : ''}${inv.importFile ? `<b>Imported from</b><span>${esc(inv.importFile)}${inv.importSheet && inv.importSheet !== 'PDF' ? ' · ' + esc(inv.importSheet) : ''}</span>` : ''}${inv.voidedAt ? `<b>Voided</b><span>${esc(ddmmyyyy(inv.voidedAt))}${inv.voidReason ? ' — ' + esc(inv.voidReason) : ''}</span>` : ''}</div>
   <h3>Total</h3><div class="big">${esc(inv.currency)} ${fmt(T.total, inv.currency)}</div>${T.adv ? `<div class="sub">Advance ${fmt(T.adv, inv.currency)} · balance ${fmt(T.bal, inv.currency)}</div>` : ''}
-  <h3>Vehicles (${vs.length})</h3><ul class="vlist">${vs.map(v => `<li><b>${esc(E.vTitle(v))} ${esc(v.year || '')}</b>${esc([v.color, v.trans, v.fuel].filter(Boolean).join(' · '))}${E.unitsOf(v).length ? `<div class="vin">${E.unitsOf(v).map(u => esc(u.vin) + (u.eng ? ' · ' + esc(u.eng) : '')).join('<br>')}</div>` : ''}<div>${esc(inv.currency)} ${fmt(num(v.qty) * num(v.price), inv.currency)}</div></li>`).join('') || '<li>No vehicles on this invoice</li>'}</ul>
+  ${LK.invoiceBlock(inv)}<h3>Vehicles (${vs.length})</h3><ul class="vlist">${vs.map(v => `<li><b>${esc(E.vTitle(v))} ${esc(v.year || '')}</b>${esc([v.color, v.trans, v.fuel].filter(Boolean).join(' · '))}${E.unitsOf(v).length ? `<div class="vin">${E.unitsOf(v).map(u => esc(u.vin) + (u.eng ? ' · ' + esc(u.eng) : '')).join('<br>')}</div>` : ''}<div>${esc(inv.currency)} ${fmt(num(v.qty) * num(v.price), inv.currency)}</div></li>`).join('') || '<li>No vehicles on this invoice</li>'}</ul>
   <div class="acts">${inv.status === 'issued' ? `<a class="btn dark" href="#/deal/${esc(inv.id)}">Deal & payments</a>` : ''}${inv.status === 'issued' ? '<button class="btn pri" id="aShare">Send / share</button>' : ''}<button class="btn ${inv.status === 'issued' ? '' : 'pri'}" id="aPrint">Print / Save PDF</button>${canEdit ? `<a class="btn dark" href="#/edit/${esc(inv.id)}">Edit draft</a>` : ''}<button class="btn" id="aDup">Duplicate</button>${vcode ? `<a class="btn" href="#/v/${esc(vcode)}">Public check page</a>` : ''}
   ${a && inv.status === 'issued' ? '<button class="btn" id="aUnlock">Unlock to change</button><button class="btn danger" id="aVoid">Void</button>' : ''}${(inv.status === 'draft' && (a || mine)) || (a && inv.status === 'imported') ? '<button class="btn danger" id="aDel">Delete</button>' : ''}</div></div>
   <div class="pagesbox"><div class="pages" id="pagesHost"></div></div></div>`);
@@ -364,7 +366,7 @@ function viewInvoice(id) {
   const vo = $('#aVoid'); if (vo) vo.onclick = async () => { if (!await confirmBox(`Void ${esc(inv.no)}? Anyone who checks its QR code will see that it is void. This cannot be undone.`, 'Void invoice', true)) return; try { const b = F.writeBatch(ST.db); b.update(D('invoices', inv.id), { status: 'void', voidedAt: nowIso(), voidedBy: ST.user.uid, updatedAt: nowIso() }); b.update(D('verify', vcode), { status: 'void', voidedAt: nowIso() }); await b.commit(); toast(inv.no + ' is void'); logAct('void', `Voided ${inv.no} · ${inv.billTo?.name || ''}`, inv.id); } catch (e) { toast(errMsg(e), true); } };
   const de = $('#aDel'); if (de) de.onclick = async () => { if (!await confirmBox(`Delete ${inv.status === 'imported' ? 'imported invoice ' + esc(inv.no) : 'this draft'}? This cannot be undone.`, 'Delete', true)) return; try { await F.deleteDoc(D('invoices', inv.id)); toast('Deleted'); logAct('delete', `Deleted ${inv.status === 'imported' ? 'imported invoice ' + inv.no : 'a draft' + (inv.billTo?.name ? ' for ' + inv.billTo.name : '')}`); location.hash = '#/invoices'; } catch (e) { toast(errMsg(e), true); } };
 }
-function dupOf(inv) { const n = E.fixInv(clone(inv), ST.settings); ['books', 'no', 'code', 'seal', 'fp', 'issuedAt', 'issuedBy', 'issuedByName', 'createdBy', 'createdByName', 'createdAt', 'updatedAt', 'importFile', 'importSheet', 'source', 'prevCodes', 'voidedAt', 'voidedBy', 'total', 'vinList', 'importTotal', '_s'].forEach(k => delete n[k]); n.id = uid(); n.status = 'draft'; n.date = today(); n.preparedBy = myName() || n.preparedBy; n.book = booksOf(inv)[0]; n.bookSet = true; n.items.forEach(i => { const old = i.id; i.id = uid(); n.items.forEach(a => { if (a.parent === old) a._np = i.id; }); }); n.items.forEach(a => { if (a._np) { a.parent = a._np; delete a._np; } }); if (n.remarks && /^Old reference:/.test(n.remarks)) n.remarks = ''; return n; }
+function dupOf(inv) { const n = E.fixInv(clone(inv), ST.settings); ['deal', 'share', 'enqId', 'customerKey', 'customNo', 'books', 'no', 'code', 'seal', 'fp', 'issuedAt', 'issuedBy', 'issuedByName', 'createdBy', 'createdByName', 'createdAt', 'updatedAt', 'importFile', 'importSheet', 'source', 'prevCodes', 'voidedAt', 'voidedBy', 'total', 'vinList', 'importTotal', '_s'].forEach(k => delete n[k]); n.id = uid(); n.status = 'draft'; n.date = today(); n.preparedBy = myName() || n.preparedBy; n.book = booksOf(inv)[0]; n.bookSet = true; n.items.forEach(i => { const old = i.id; i.id = uid(); n.items.forEach(a => { if (a.parent === old) a._np = i.id; }); }); n.items.forEach(a => { if (a._np) { a.parent = a._np; delete a._np; } }); if (n.remarks && /^Old reference:/.test(n.remarks)) n.remarks = ''; return n; }
 /* In the iPhone home-screen app there is no browser print button, so Print hands over the PDF: the share sheet that opens has Print, WhatsApp, Mail and Save to Files. */
 async function printInv(inv, btn) { if (isIOS() && isStandalone()) return sharePdf(inv, btn || document.activeElement); const pr = $('#printroot'); await E.renderInto(pr, inv, 1); document.body.classList.add('printing'); const t = document.title; document.title = `${inv.no || 'DRAFT'} ${inv.billTo.name || ''}`.trim().replace(/[\\/:*?"<>|]+/g, '-'); const done = () => { document.body.classList.remove('printing'); pr.innerHTML = ''; document.title = t; window.removeEventListener('afterprint', done); }; window.addEventListener('afterprint', done); setTimeout(() => window.print(), 80); }
 
@@ -579,6 +581,7 @@ function startInvoice(o) {
 }
 PH.initPhone({ ST, isAdmin, parseRoute: () => parseRoute(), route: () => route(), shell, hisaabOn: () => hisaabOn(), ensureHisaab: () => hisaabWarm(), hisaabApi: o => fetch(HISAAB_API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(o), redirect: 'follow' }).then(r => r.json()), NAVICO, coShort, statusLabel, toast, dupOf, closeModal, fillFromCustomer, redrawEditor: () => renderEditor(), dirty: () => dirty() });
 PH.installed(isStandalone());
+LK.initLinks({ ST, isAdmin, hisaabOn: () => hisaabOn(), ensureHisaab: f => hisaabWarm(f), openModal, closeModal, toast, errMsg });
 DL.initDeals({ ST, logAct: (...x) => logAct(...x), isAdmin, clean, route: () => route(), shell, openModal, closeModal, confirmBox, toast, errMsg, coShort, statusLabel, verifyBase, findCust, startInvoice, loadScript: (...x) => loadScript(...x), inBook: (...x) => inBook(...x), bookTabs: (...x) => bookTabs(...x), BOOKS: () => BOOKS(), download: (...x) => download(...x), csv: x => csv(x), saveSettingsNow: async () => { const s2 = clean(ST.settings); await F.setDoc(D('meta', 'settings'), s2); } });
 const meaningful = inv => (inv.billTo.name || '').trim() || inv.items.some(i => num(i.price) > 0 || (i.model || '').trim() || (i.desc || '').trim());
 async function saveDraft(force) { if (ST.pv) { const l = $('#savedLbl'); if (l) l.textContent = 'Preview: not saved'; ST.edDirty = false; return false; }

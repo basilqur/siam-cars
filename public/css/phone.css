@@ -299,10 +299,12 @@ html.mob .phhelp button{flex:0 0 auto;max-width:210px;min-height:50px;border:0;b
 html.mob .phhelp b{display:block;font-size:13.500px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}html.mob .phhelp small{color:var(--mut);font-size:12px}
 html.mob .prevcol.show{z-index:90;padding:0 calc(8px + var(--sr)) calc(16px + var(--sb)) calc(8px + var(--sl))}
 
+html.mob .lkcard,html.mob .lkline,html.mob #lkPick{border:0;border-radius:16px}html.mob .lkgo{min-height:34px}html.mob .lkslot .linkbtn{min-height:34px}
+
 /* ---- Hisaab ---- */
 html.mob body.hz-on .mtop{display:none}html.mob body.hz-on .shell{background:var(--rail)}
 html.mob #hisaabHost{background:var(--rail)}html.mob #hisaabHost iframe{background:var(--rail)}
-html.mob #hisaabHost.behind{visibility:hidden;pointer-events:none;z-index:-1}
+
 
 /* ---- short screens: iPhone SE, closed iPhone Duo ---- */
 @media(max-height:700px){
