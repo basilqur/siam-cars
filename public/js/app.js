@@ -5,7 +5,8 @@ import { guardF } from './guard.js';
 const F = guardF(F0, () => !!(ST && ST.pv));
 import * as E from './engine.js';
 import * as DL from './deals.js';
-import { initShare, shareModal, viewShare } from './share.js';
+import * as PH from './phone.js';
+import { initShare, shareModal, viewShare, sharePdf } from './share.js';
 import { initInline, attach as attachInline, isEditingPreview, commit as commitInline } from './inlineedit.js';
 const { $, $$, esc, num, fmt, fdate, ddmmyyyy, today, clone, getP, setP, uid } = E;
 
@@ -81,7 +82,7 @@ async function boot() {
   ST.app = F.initializeApp(cfg); ST.auth = F.getAuth(ST.app); ST.db = F.initializeFirestore(ST.app, { ignoreUndefinedProperties: true });
   if (emu) { F.connectAuthEmulator(ST.auth, 'http://127.0.0.1:9099', { disableWarnings: true }); F.connectFirestoreEmulator(ST.db, '127.0.0.1', 8080); }
   applySettings();
-  ST.curHash = location.hash; window.addEventListener('hashchange', () => { ST.prevHash = ST.curHash; ST.curHash = location.hash; const m = $('#modal'); if (m && !m.hidden) closeModal(); route(); });
+  ST.curHash = location.hash; window.addEventListener('hashchange', () => { ST.prevHash = ST.curHash; ST.curHash = location.hash; const m = $('#modal'); if (m && !m.hidden) closeModal(); PH.leave(location.hash); route(); PH.arrive(); });
   if (['v', 's'].includes(parseRoute()[0])) route();
   F.onAuthStateChanged(ST.auth, onAuth);
 }
@@ -91,10 +92,13 @@ async function onAuth(u) {
   if (HZ && (!u || HZ.dataset.uid !== u.uid)) hisaabOff(false);
   stopListeners(); ST.user = u; ST.prof = null; ST.f = { q: '', co: '', status: '', stage: '', by: '', from: '', to: '' }; ST.cq = ''; ST.ed = null; ST.edDirty = false; ST.imp = null; ST.book = 'main';
   if (!u) { ST.authDone = true; let owner = false; try { owner = (await F.getDoc(D('meta', 'owner'))).exists(); } catch (e) { console.warn(e); owner = true; } ST.noOwner = !owner; if (['v', 's'].includes(parseRoute()[0])) return; return owner ? viewLogin() : viewSetup(); }
-  let p = null; try { const s = await F.getDoc(D('users', u.uid)); p = s.exists() ? { ...s.data(), id: u.uid } : null; } catch (e) { console.warn(e); }
+  let p = null, noNet = false; const pk = 'sc.me.' + u.uid;
+  try { const s = await F.getDoc(D('users', u.uid)); p = s.exists() ? { ...s.data(), id: u.uid } : null; try { p && p.active ? localStorage.setItem(pk, JSON.stringify({ name: p.name || '', username: p.username || '', role: p.role || '', active: true, id: u.uid })) : localStorage.removeItem(pk); } catch (e) { } }
+  catch (e) { console.warn(e); noNet = !String(e && e.code).includes('permission'); if (noNet) { try { p = JSON.parse(localStorage.getItem(pk) || 'null'); } catch (e2) { } } }
+  if (!p && noNet) { root().innerHTML = '<div class="auth"><div class="authcard"><h1>SIAM <i>Invoice Portal</i></h1><p>No internet connection. Connect, then try again.</p><button class="btn dark" id="again">Try again</button></div></div>'; $('#again').onclick = () => location.reload(); return; }
   if (!p || !p.active) { if (['v', 's'].includes(parseRoute()[0])) return; root().innerHTML = `<div class="auth"><div class="authcard"><h1>SIAM <i>Invoice Portal</i></h1><p>${p ? 'This login has been switched off.' : 'This login has no access yet.'} Ask the admin to turn it on.</p><button class="btn dark" id="so">Sign out</button></div></div>`; $('#so').onclick = () => F.signOut(ST.auth); return; }
   ST.prof = p; listen(); route(); if (ST.justIn) { ST.justIn = false; logAct('signin', 'Signed in'); }
-  hisaabCheck();
+  hisaabCheck(); PH.wakeReminders(isStandalone());
 }
 
 /* ---------- Hisaab (the accounts, from siamhisaab) ----------
@@ -109,13 +113,15 @@ window.__hisaabPortal = {
   uid: () => (ST.user && !ST.pv ? ST.user.uid : ''),
   name: () => (ST.prof ? ST.prof.name || ST.prof.username || '' : ''),
   token: () => (ST.user && !ST.pv ? ST.user.getIdToken() : Promise.resolve('')),
+  changed: () => PH.hisaabChanged(),
+  pay: id => PH.payFrom(id),
   /* for linking logins in Hisaab's settings — only a portal admin gets the list */
   users: () => (ST.user && !ST.pv && isAdmin() ? [...ST.users.values()].filter(u => u.active).map(u => ({ uid: u.id, name: u.name || '', username: u.username || '', email: u.email || '' })) : [])
 };
 const hisaabOn = () => !!(ST.user && ST.prof && !ST.pv && ((ST.hisaab && ST.hisaab.uid === ST.user.uid && ST.hisaab.linked) || isAdmin()));
 async function hisaabCheck() {
   const uid = ST.user && ST.user.uid; if (!uid || ST.pv) return;
-  try { const c = JSON.parse(localStorage.getItem('sc.hisaab.' + uid) || 'null'); if (c && c.uid === uid) { ST.hisaab = c; hzNav(); } } catch (e) { }
+  try { const c = JSON.parse(localStorage.getItem('sc.hisaab.' + uid) || 'null'); if (c && c.uid === uid) { ST.hisaab = c; hzNav(); hisaabWarm(); } } catch (e) { }
   try {
     const t = await ST.user.getIdToken();
     const r = await fetch(HISAAB_API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'portalCheck', portalToken: t }), redirect: 'follow' });
@@ -123,50 +129,95 @@ async function hisaabCheck() {
     if (j && (j.ok || j.error === 'PORTAL_OFF' || j.error === 'BAD_PORTAL')) {
       ST.hisaab = { uid, linked: !!(j.ok && j.linked) };
       try { localStorage.setItem('sc.hisaab.' + uid, JSON.stringify(ST.hisaab)); } catch (e) { }
-      hzNav(); if (document.getElementById('hzSlot') && !hisaabOn()) location.hash = '#/home';
+      hzNav(); hisaabWarm(); if (document.getElementById('hzSlot') && !hisaabOn()) location.hash = '#/home';
     }
   } catch (e) { console.warn('Hisaab check', e); }
 }
 /* the menu item, added or removed in place so nothing else on screen redraws */
 function hzNav() {
   const nav = document.querySelector('#rail nav'); if (!nav) return;
-  const have = nav.querySelector('a[href="#/hisaab"]'), want = hisaabOn();
-  if (want && !have) { const a = document.createElement('a'); a.href = '#/hisaab'; a.textContent = 'Hisaab'; const after = nav.querySelector('a[href="#/stock"]'); after ? after.after(a) : nav.appendChild(a); }
-  if (!want && have) have.remove();
+  const have = !!nav.querySelector('a[href="#/hisaab"]'), want = hisaabOn(); if (have === want) return;
+  const cur = nav.querySelector('a[aria-current=page]'), active = cur ? cur.getAttribute('href').replace('#/', '') : '';
+  nav.innerHTML = railNav(active);
+  const mt = document.querySelector('.mtab'); if (mt) { mt.outerHTML = PH.tabBar(active); } if (PH.on()) { if (want) hisaabWarm(); if ($('#phHome')) PH.viewHome(); }
 }
 function viewHisaab() {
   if (!hisaabOn()) { location.hash = '#/home'; return; }
   ST.view = 'hisaab'; shell('hisaab', '<div id="hzSlot"></div>');
+  hisaabFrame();
+  window.scrollTo(0, 0); hisaabPlace();
+}
+/* on a phone the books are opened quietly behind the home screen, so balances
+   are there and a payment can be typed straight away */
+function hisaabWarm() { if (!PH.on() || !hisaabOn() || HZ) return; hisaabFrame(); hisaabPlace(); }
+function hisaabFrame() {
   if (!HZ || !document.body.contains(HZ)) {
     HZ = document.createElement('div'); HZ.id = 'hisaabHost'; HZ.dataset.uid = ST.user.uid;
     HZ.innerHTML = '<iframe src="/hisaab/?embed=1" title="Hisaab" allow="clipboard-read; clipboard-write"></iframe>';
     document.body.appendChild(HZ);
   }
-  window.scrollTo(0, 0); hisaabPlace();
 }
 /* the frame sits over the page's main area; the menus stay where they are */
 function hisaabPlace() {
   const on = !!(HZ && document.getElementById('hzSlot'));
-  document.body.classList.toggle('hz-on', on); if (!HZ) return; HZ.hidden = !on; if (!on) return;
+  document.body.classList.toggle('hz-on', on); if (!HZ) return; const back = !on && PH.on(); HZ.classList.toggle('behind', back); HZ.hidden = !on && !back; if (!on && !back) return;
   const m = $('#main'), top = document.querySelector('.mtop'), tab = document.querySelector('.mtab');
   const vis = el => el && getComputedStyle(el).display !== 'none';
-  const r = m.getBoundingClientRect(), t = vis(top) ? top.getBoundingClientRect().bottom : 0, b = vis(tab) ? tab.getBoundingClientRect().top : innerHeight;
-  Object.assign(HZ.style, { left: r.left + 'px', width: r.width + 'px', top: Math.max(0, t) + 'px', height: Math.max(120, b - Math.max(0, t)) + 'px' });
+  const r = m.getBoundingClientRect(), t = vis(top) ? top.getBoundingClientRect().bottom : safeTop(), b = vis(tab) ? tab.getBoundingClientRect().top : innerHeight;
+  /* on a wide phone (open iPhone Duo, or any phone on its side) the books keep their phone layout, centred */
+  const w = PH.on() ? Math.min(760, r.width) : r.width;
+  Object.assign(HZ.style, { left: r.left + (r.width - w) / 2 + 'px', width: w + 'px', top: Math.max(0, t) + 'px', height: Math.max(120, b - Math.max(0, t)) + 'px' });
 }
 window.addEventListener('resize', () => hisaabPlace());
 window.addEventListener('hashchange', () => setTimeout(hisaabPlace, 0));
+function safeTop() { let p = document.getElementById('saiTop'); if (!p) { p = document.createElement('div'); p.id = 'saiTop'; p.style.cssText = 'position:fixed;top:0;left:0;width:0;visibility:hidden;pointer-events:none;height:env(safe-area-inset-top)'; document.body.appendChild(p); } return p.offsetHeight || 0; }
+
+/* ---------- on the phone: put it on the home screen, like an app ---------- */
+const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isStandalone = () => !!(navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches));
+let installEvt = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; if (ST.prof) installHint(parseRoute()[0] || 'home'); });
+if (isStandalone()) document.documentElement.classList.add('standalone');
+function installHint(active) {
+  const old = document.getElementById('instHint'); if (old) old.remove();
+  if (active !== 'home' || isStandalone() || ST.pv || window.innerWidth > 900) return;
+  try { if (localStorage.getItem('sc.noInstall')) return; } catch (e) { }
+  if (!isIOS() && !installEvt) return;
+  const share = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px"><path d="M12 15V3M8 7l4-4 4 4"/><path d="M5 11v9h14v-9"/></svg>';
+  const el = document.createElement('div'); el.id = 'instHint'; el.className = 'insthint';
+  el.innerHTML = `<div class="ihic"><img src="icons/apple-touch-icon.png" alt=""></div><div class="ihtx"><b>Put SIAM on your home screen</b>${isIOS() ? `<span>Tap ${share} <b>Share</b> at the bottom of Safari, then <b>Add to Home Screen</b>. It opens full screen like an app: invoices and Hisaab in one place.</span>` : '<span>Opens full screen like an app: invoices and Hisaab in one place.</span><button class="btn sm pri" id="ihGo">Install</button>'}</div><button class="ihx" id="ihX" aria-label="Hide">✕</button>`;
+  const m = $('#instSlot') || $('#main'); if (!m) return; m.prepend(el);
+  $('#ihX').onclick = () => { try { localStorage.setItem('sc.noInstall', '1'); } catch (e) { } el.remove(); };
+  const go = $('#ihGo'); if (go) go.onclick = async () => { if (!installEvt) return; installEvt.prompt(); try { await installEvt.userChoice; } catch (e) { } installEvt = null; el.remove(); };
+}
+
+/* ---------- on the phone: long filter rows fold behind one button ---------- */
+const foldOpen = new Set();
+function foldFilters(scope) {
+  (scope || document).querySelectorAll('.filters:not([data-fold])').forEach(f => {
+    const kids = [...f.children]; if (kids.length < 3) { f.dataset.fold = '0'; return; }
+    f.dataset.fold = '1'; const key = (parseRoute()[0] || 'home') + ':' + [...document.querySelectorAll('.filters')].indexOf(f);
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'btn ftog';
+    const count = () => kids.slice(1).filter(k => (k.matches('select,input') && k.value && !(k.tagName === 'SELECT' && k.selectedIndex === 0))).length;
+    const draw = () => { const n = count(), on = foldOpen.has(key); f.classList.toggle('fopen', on); b.innerHTML = `${ico('<path d="M4 6h16M7 12h10M10 18h4"/>', 17)}<span>${on ? 'Fewer' : 'Filters'}</span>${n ? `<i>${n}</i>` : ''}`; b.setAttribute('aria-expanded', on); };
+    b.onclick = () => { foldOpen.has(key) ? foldOpen.delete(key) : foldOpen.add(key); draw(); };
+    f.addEventListener('change', draw); kids[0].after(b); draw();
+  });
+}
+new MutationObserver(() => foldFilters()).observe(document.getElementById('root') || document.body, { childList: true, subtree: true });
+
 function hisaabOff(bye) {
   if (HZ) { try { const w = HZ.querySelector('iframe').contentWindow; if (bye && w && w.hisaabPortalSignOut) w.hisaabPortalSignOut(); } catch (e) { } HZ.remove(); HZ = null; }
   document.body.classList.remove('hz-on');
-  try { Object.keys(localStorage).forEach(k => { if (k.indexOf('hisaab.v2') === 0) localStorage.removeItem(k); }); } catch (e) { }
+  try { Object.keys(localStorage).forEach(k => { if (k.indexOf('hisaab.v2') === 0 || k.indexOf('sc.me.') === 0 || k.indexOf('sc.remind.') === 0 || k === 'sc.payacc') localStorage.removeItem(k); }); } catch (e) { }
   ST.hisaab = null;
 }
 function stopListeners() { ST.unsub.forEach(f => { try { f(); } catch (e) { } }); ST.unsub = []; [ST.invoices, ST.customers, ST.users, ST.priv, ST.suppliers, ST.stock, ST.stockCost, ST.enq].forEach(m => m.clear()); ST.ready = { s: 0, i: 0, c: 0 }; }
-let softT; function soft(kind) { clearTimeout(softT); softT = setTimeout(() => { if (ST.pv) pvApply(); else backfillStaff(); const chg = ST.changed; const v = ST.view; const id = parseRoute()[1];
+let softT; function soft(kind) { if (['invoices', 'enq'].includes(kind)) PH.syncReminders(); clearTimeout(softT); softT = setTimeout(() => { if (ST.pv) pvApply(); else backfillStaff(); const chg = ST.changed; const v = ST.view; const id = parseRoute()[1];
   if (v === 'invoices') drawList(); else if (v === 'customers') drawCustomers(); else if (v === 'staff') viewStaff(); else if (v === 'activity' && ['presence', 'acts', 'invoices'].includes(kind)) drawActivity(); else if (v === 'loading') route();
   else if ((v === 'inv' || v === 'deal') && (chg.has(id) || (v === 'deal' && kind === 'private'))) route();
   else if (v === 'deals' && ['invoices', 'private'].includes(kind)) DL.drawBoard(); else if (v === 'stock' && ['stock', 'suppliers'].includes(kind)) DL.drawStock(); else if (v === 'enq' && kind === 'enq') DL.drawEnq(); else if (v === 'veh' && kind === 'invoices') DL.drawVehicles(); else if (v === 'banks' && ['invoices', 'settings'].includes(kind)) route();
-  else if (['home', 'suppliers', 'cust'].includes(v) && kind !== 'settings') route(); else if (v === 'edit' && kind === 'customers') refreshCustList(); chg.clear(); }, 150); }
+  else if (v === 'home' && PH.on()) PH.refreshHome(); else if (['home', 'suppliers', 'cust'].includes(v) && kind !== 'settings') route(); else if (v === 'edit' && kind === 'customers') refreshCustList(); chg.clear(); }, 150); }
 function listen() {
   const uidv = ST.user.uid, admin = isAdmin(); const fail = what => e => { console.warn(what, e); if (String(e.code).includes('permission')) toast('No permission to read ' + what, true); };
   const mapSnap = (map, kind) => snap => { snap.docChanges().forEach(ch => { ST.changed.add(ch.doc.id); ch.type === 'removed' ? map.delete(ch.doc.id) : map.set(ch.doc.id, { ...ch.doc.data(), id: ch.doc.id }); }); if (kind === 'invoices') ST.ready.i = 1; if (kind === 'customers') ST.ready.c = 1; soft(kind); };
@@ -213,30 +264,43 @@ function route() {
   if (ST.shareMode) { ST.shareMode = false; applySettings(); }
   if (r0 === 'v') return viewVerify(R[1] || '');
   if (!ST.prof) { if (ST.authDone && !ST.user) ST.noOwner ? viewSetup() : viewLogin(); return; }
-  if (!ST.ready.s || !ST.ready.i) { ST.view = 'loading'; shell('invoices', '<div class="empty"><b>Loading…</b>Fetching invoices and settings.</div>'); return; }
+  if ((!ST.ready.s || !ST.ready.i) && !(PH.on() && ['home', 'hisaab', 'pay'].includes(r0))) { ST.view = 'loading'; shell('invoices', '<div class="empty"><b>Loading…</b>Fetching invoices and settings.</div>'); return; }
   if (ST.view === 'edit' && ST.edDirty) saveDraft();
   const adminOnly = ['import', 'staff', 'settings', 'suppliers', 'banks', 'activity'];
   if (adminOnly.includes(r0) && !isAdmin()) { location.hash = '#/invoices'; return; }
   setTimeout(() => presence(), 0);
-  ({ home: DL.viewHome, vehicles: DL.viewVehicles, banks: DL.viewBanks, deals: DL.viewDeals, deal: () => DL.viewDeal(R[1]), enquiries: DL.viewEnquiries, stock: DL.viewStock, suppliers: DL.viewSuppliers, invoices: viewInvoices, inv: () => viewInvoice(R[1]), edit: () => viewEditor(R[1]), new: () => viewEditor(null, R[1]), customers: viewCustomers, cust: () => viewCustomer(R[1]), import: viewImport, staff: viewStaff, settings: viewSettings, activity: viewActivity, hisaab: viewHisaab }[r0] || DL.viewHome)();
+  ({ home: () => PH.on() ? PH.viewHome() : DL.viewHome(), vehicles: DL.viewVehicles, banks: DL.viewBanks, deals: DL.viewDeals, deal: () => DL.viewDeal(R[1]), enquiries: DL.viewEnquiries, stock: DL.viewStock, suppliers: DL.viewSuppliers, invoices: viewInvoices, inv: () => viewInvoice(R[1]), edit: () => viewEditor(R[1]), new: () => viewEditor(null, R[1]), customers: viewCustomers, cust: () => viewCustomer(R[1]), import: viewImport, staff: viewStaff, settings: viewSettings, activity: viewActivity, hisaab: viewHisaab, pay: () => { history.replaceState(null, '', '#/home'); ST.curHash = '#/home'; if (!PH.on()) return DL.viewHome(); PH.viewHome(); PH.openPay(); } }[r0] || (() => PH.on() ? PH.viewHome() : DL.viewHome()))();
 }
 function pvPicker() { if (ST.pv || !isAdmin()) return ''; const st = [...ST.users.values()].filter(u => u.role !== 'admin' && u.id !== ST.user.uid).sort((x, y) => String(x.name).localeCompare(y.name)); if (!st.length) return '';
   return `<label class="pvpick"><span>Preview as</span><select id="pvPick"><option value="">Me (admin)</option>${st.map(u => `<option value="${esc(u.id)}">${esc(u.name || u.username || u.email)}${u.active ? '' : ' (off)'}</option>`).join('')}</select></label>`; }
-function shell(active, html) {
+/* menu icons (rail, collapsed rail and phone tabs) */
+const NAVICO = { home: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/>', enquiries: '<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9.5h8M8 12.5h5"/>', invoices: '<path d="M7 3h8l4 4v14H7z"/><path d="M15 3v4h4"/><path d="M10 12h6M10 16h6"/>',
+  vehicles: '<path d="M3 16v-4l2-5h14l2 5v4z"/><path d="M3 12h18"/><circle cx="7.5" cy="16.5" r="1.8"/><circle cx="16.5" cy="16.5" r="1.8"/>', customers: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 010 7M18.5 14.8c1.6.8 2.6 2.5 3 5.2"/>',
+  stock: '<path d="M3 8l9-4 9 4-9 4z"/><path d="M3 8v8l9 4 9-4V8"/><path d="M12 12v8"/>', hisaab: '<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/><path d="M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"/>',
+  activity: '<path d="M3 12h4l3-7 4 14 3-7h4"/>', banks: '<path d="M3 10l9-6 9 6"/><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8"/><path d="M3 20h18"/>', suppliers: '<path d="M3 6h11v10H3z"/><path d="M14 10h4l3 3v3h-7"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/>',
+  import: '<path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M4 19h16"/>', staff: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>', settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1"/>',
+  v: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>', new: '<path d="M12 5v14M5 12h14"/>', more: '<path d="M4 7h16M4 12h16M4 17h16"/>' };
+const ico = (d, s = 22) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+function railNav(active) {
   const a = isAdmin(); const nav = [['home', a ? 'Today' : 'My work'], ['enquiries', 'Enquiries'], ['invoices', 'Invoices'], ['vehicles', 'Vehicles'], ['customers', 'Customers'], ['stock', a ? 'Supplier stock' : 'Available cars']]; const adm = [['activity', 'Activity'], ['banks', 'Bank accounts'], ['suppliers', 'Suppliers'], ['import', 'Import old invoices'], ['staff', 'Staff & logins'], ['settings', 'Settings']];
   if (hisaabOn()) nav.push(['hisaab', 'Hisaab']);
-  const link = ([k, t]) => `<a href="#/${k}" ${active === k ? 'aria-current="page"' : ''}>${t}</a>`;
-  const ico = d => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
-  const tab = (k, t, d, extra = '') => `<a href="#/${k}" class="${extra}" ${active === k ? 'aria-current="page"' : ''}>${ico(d)}<span>${t}</span></a>`;
-  const mtab = `<nav class="mtab" aria-label="Main">${tab('home', a ? 'Today' : 'My work', '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/>')}${tab('invoices', 'Invoices', '<path d="M7 3h8l4 4v14H7z"/><path d="M15 3v4h4"/><path d="M10 12h6M10 16h6"/>')}<a href="#/new" class="mnew" aria-label="New invoice">${ico('<path d="M12 5v14M5 12h14"/>')}<span>New</span></a>${tab('customers', 'Customers', '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 010 7M18.5 14.8c1.6.8 2.6 2.5 3 5.2"/>')}<button type="button" class="mmore" id="mMore">${ico('<path d="M4 7h16M4 12h16M4 17h16"/>')}<span>More</span></button></nav>`;
-  root().innerHTML = `<div class="shell"><header class="mtop"><button type="button" class="mmenu" id="mMenu" aria-label="Open menu">${ico('<path d="M4 7h16M4 12h16M4 17h16"/>')}</button><div class="brand">SIAM <i>Invoice Portal</i></div><span class="mwho">${esc(ST.prof.name || ST.prof.username || '')}</span></header><div class="mscrim" id="mScrim"></div><aside class="rail" id="rail"><div class="brand">SIAM <i>Invoice Portal</i></div><nav><a class="new" href="#/new">+ New invoice</a>${nav.map(link).join('')}${a ? '<div class="sep"></div>' + adm.map(link).join('') : ''}<div class="sep"></div><a href="#/v/">Verify a document</a></nav>
-  ${pvPicker()}<div class="me"><b>${esc(ST.prof.name || ST.prof.username || '')}</b>${a ? 'Admin' : 'Staff'} · <button class="linkbtn" id="signout">${ST.pv ? 'Back to me' : 'Sign out'}</button></div></aside><main class="main" id="main">${ST.pv ? `<div class="pvbar"><span><b>Preview: ${esc(ST.prof.name || ST.prof.username || '')}</b> (staff). This is exactly what they see. Nothing you do here is saved.</span><button class="btn sm dark" id="pvBack">Back to me</button></div>` : ''}${html}</main>${mtab}</div>`;
+  const link = ([k, t]) => `<a href="#/${k}" title="${esc(t)}" ${active === k ? 'aria-current="page"' : ''}>${ico(NAVICO[k] || '', 20)}<span class="nl">${t}</span></a>`;
+  return `<a class="new" href="#/new" title="New invoice">${ico(NAVICO.new, 20)}<span class="nl">New invoice</span></a>${nav.map(link).join('')}${a ? '<div class="sep"></div>' + adm.map(link).join('') : ''}<div class="sep"></div><a href="#/v/" title="Verify a document">${ico(NAVICO.v, 20)}<span class="nl">Verify a document</span></a>`;
+}
+const railMini = () => { try { return localStorage.getItem('sc.rail') === 'mini'; } catch (e) { return false; } };
+function shell(active, html) {
+  const a = isAdmin();
+  const mtab = PH.tabBar(active);
+  root().innerHTML = `<div class="shell${railMini() ? ' mini' : ''}"><header class="mtop"><button type="button" class="mmenu" id="mMenu" aria-label="Open menu">${ico('<path d="M4 7h16M4 12h16M4 17h16"/>')}</button><div class="brand">SIAM <i>Invoice Portal</i></div><span class="mwho">${esc(ST.prof.name || ST.prof.username || '')}</span></header><div class="mscrim" id="mScrim"></div><aside class="rail" id="rail"><div class="brand"><span class="bfull">SIAM <i>Invoice Portal</i></span><span class="bmini">S</span><button type="button" class="railtog" id="railTog" title="${railMini() ? 'Show the full menu' : 'Make the menu narrow'}" aria-label="Collapse or expand the menu">${ico('<path d="M15 6l-6 6 6 6"/>', 18)}</button></div><nav>${railNav(active)}</nav>
+  ${pvPicker()}<div class="me"><span class="meav" title="${esc(ST.prof.name || ST.prof.username || '')}">${esc(String(ST.prof.name || ST.prof.username || '?').trim().slice(0, 1).toUpperCase())}</span><span class="metx"><b>${esc(ST.prof.name || ST.prof.username || '')}</b>${a ? 'Admin' : 'Staff'} · <button class="linkbtn" id="signout">${ST.pv ? 'Back to me' : 'Sign out'}</button></span></div></aside><main class="main" id="main">${ST.pv ? `<div class="pvbar"><span><b>Preview: ${esc(ST.prof.name || ST.prof.username || '')}</b> (staff). This is exactly what they see. Nothing you do here is saved.</span><button class="btn sm dark" id="pvBack">Back to me</button></div>` : ''}${html}</main>${mtab}</div>`;
   const drawer = on => { $('#rail').classList.toggle('open', on); $('#mScrim').classList.toggle('on', on); document.body.classList.toggle('noscroll', on); };
-  $('#mMenu').onclick = () => drawer(true); $('#mMore').onclick = () => drawer(true); $('#mScrim').onclick = () => drawer(false); $('#rail').addEventListener('click', e => { if (e.target.closest('a')) drawer(false); });
+  $('#railTog').onclick = () => { const on = !railMini(); try { localStorage.setItem('sc.rail', on ? 'mini' : ''); } catch (e) { } document.querySelector('.shell').classList.toggle('mini', on); $('#railTog').title = on ? 'Show the full menu' : 'Make the menu narrow'; hisaabPlace(); };
+  $('#mMenu').onclick = () => drawer(true); $('#mScrim').onclick = () => drawer(false); $('#rail').addEventListener('click', e => { if (e.target.closest('a')) drawer(false); });
   document.body.classList.remove('noscroll');
   const pb = $('#pvBack'); if (pb) pb.onclick = () => pvStop(); const pp = $('#pvPick'); if (pp) pp.onchange = () => { if (pp.value) pvStart(pp.value); };
-  $('#signout').onclick = async () => { if (ST.pv) return pvStop(); if (ST.view === 'edit' && ST.edDirty) await saveDraft(); hisaabOff(true); if (ST.db && ST.user) { logAct('signout', 'Signed out'); await F.setDoc(D('presence', ST.user.uid), { lastSeen: nowIso(), online: false }, { merge: true }).catch(() => { }); } F.signOut(ST.auth); location.hash = ''; };
-  setTimeout(hisaabPlace, 0);
+  $('#signout').onclick = async () => { if (ST.pv) return pvStop(); const w = PH.waiting(); if (w && !await confirmBox(`<b>${w} Hisaab change${w > 1 ? 's are' : ' is'} still waiting to be sent to the Sheet.</b><br>If you sign out now ${w > 1 ? 'they are' : 'it is'} lost. Wait until you have a connection and the home screen says “Up to date”.`, 'Sign out and lose ' + (w > 1 ? 'them' : 'it'), true)) return; if (ST.view === 'edit' && ST.edDirty) await saveDraft(); await PH.stopReminders(); hisaabOff(true); if (ST.db && ST.user) { logAct('signout', 'Signed out'); await F.setDoc(D('presence', ST.user.uid), { lastSeen: nowIso(), online: false }, { merge: true }).catch(() => { }); } F.signOut(ST.auth); location.hash = ''; };
+  PH.after(active); setTimeout(hisaabPlace, 0); installHint(active);
+  if (window.ResizeObserver) { if (!shell.ro) shell.ro = new ResizeObserver(() => hisaabPlace()); shell.ro.disconnect(); shell.ro.observe($('#main')); }
   return $('#main');
 }
 function cardify(rootEl) { $$('table.tbl', rootEl).forEach(t => { if (t.dataset.lab === String(t.rows.length)) return; const hs = $$('thead th', t).map(th => th.textContent.trim()); $$('tbody tr', t).forEach(tr => { let i = 0; [...tr.cells].forEach(td => { if (!td.hasAttribute('data-label')) td.setAttribute('data-label', hs[i] || ''); i += td.colSpan || 1; }); }); t.dataset.lab = String(t.rows.length); }); }
@@ -268,6 +332,7 @@ function drawList() {
   const stats = `<div class="stats"><span><b>${rows.length}</b> invoices</span>${Object.entries(counts).map(([k, v]) => `<span>${statusLabel(k)} <b>${v}</b></span>`).join('')}<span>Vehicles <b>${vehCount}</b></span>${a ? Object.entries(sums).map(([c, v]) => `<span>${esc(c)} <b>${fmt(v, c)}</b></span>`).join('') : ''}</div>`;
   if (!rows.length) { host.innerHTML = stats + `<div class="empty"><b>${ST.invoices.size ? 'Nothing matches these filters' : 'No invoices yet'}</b>${ST.invoices.size ? 'Clear the search or filters.' : 'Press New invoice to make the first one.' + (a ? ' Or import your old invoices.' : '')}</div>`; return; }
   const shown = rows.slice(0, ST.limit);
+  if (PH.on()) { host.innerHTML = stats + PH.invoiceRows(shown) + (rows.length > shown.length ? `<div class="more"><button class="btn" id="moreBtn">Show ${Math.min(300, rows.length - shown.length)} more</button></div>` : ''); const mb = $('#moreBtn'); if (mb) mb.onclick = () => { ST.limit += 300; drawList(); }; return; }
   host.innerHTML = stats + `<div class="scroll"><table class="tbl"><thead><tr><th>Date</th><th>Number</th><th>Customer</th><th class="hm">Vehicles</th><th class="hm">Company</th><th class="n">Total</th><th>Status</th>${a ? '<th class="hm">Made by</th>' : ''}</tr></thead><tbody>${shown.map(i => { const vs = (i.items || []).filter(x => x.kind === 'vehicle'); const T = i.total ?? E.totals(i).total; const vin = E.vinsOf(i);
     return `<tr class="click" data-go="#/inv/${esc(i.id)}"><td>${esc(ddmmyyyy(i.date))}</td><td><a class="mono" href="#/inv/${esc(i.id)}">${esc(i.no || 'Draft')}</a></td><td><b>${esc(i.billTo?.name || '—')}</b><br><small>${esc([i.billTo?.country || i.ship?.dest, i.ship?.pod].filter(Boolean).join(' · '))}</small></td><td class="hm">${vs.length ? esc(E.vTitle(vs[0]) + (vs[0].year ? ' ' + vs[0].year : '')) + (vs.length > 1 ? ` <small>+${vs.length - 1} more</small>` : '') + (vin.length ? `<br><small class="mono">${esc(vin[0])}${vin.length > 1 ? ' …' : ''}</small>` : '') : '<small>—</small>'}</td><td class="hm"><span class="chip co">${esc(coShort(i.co))}</span> <small>${esc(i.type)}</small>${ST.book === 'all' ? `<br><small>${booksOf(i).map(bookName).map(esc).join(' + ')}</small>` : ''}${i.status === 'imported' && i.issuerName && normCo(i.issuerName) !== normCo((ST.settings.co[i.co] || {}).legal) ? '<br><small>old name</small>' : ''}</td><td class="n">${esc(i.currency)} ${fmt(T, i.currency)}</td><td>${chip(i.status)}${i.status === 'issued' ? (() => { const st = DL.stageOf(i); const m = DL.money(i); return `<br><a class="stg" href="#/deal/${esc(i.id)}">${esc(DL.stageName(st))}</a>${m.bal > 0.005 ? `<br><small class="due">${fmt(m.bal, i.currency)} due</small>` : ''}`; })() : ''}</td>${a ? `<td class="hm"><small>${esc(i.createdByName || userName(i.createdBy))}</small></td>` : ''}</tr>`; }).join('')}</tbody></table></div>${rows.length > shown.length ? `<div class="more"><button class="btn" id="moreBtn">Show ${Math.min(300, rows.length - shown.length)} more</button></div>` : ''}`;
   const mb = $('#moreBtn'); if (mb) mb.onclick = () => { ST.limit += 300; drawList(); };
@@ -292,15 +357,16 @@ function viewInvoice(id) {
   <div class="acts">${inv.status === 'issued' ? `<a class="btn dark" href="#/deal/${esc(inv.id)}">Deal & payments</a>` : ''}${inv.status === 'issued' ? '<button class="btn pri" id="aShare">Send / share</button>' : ''}<button class="btn ${inv.status === 'issued' ? '' : 'pri'}" id="aPrint">Print / Save PDF</button>${canEdit ? `<a class="btn dark" href="#/edit/${esc(inv.id)}">Edit draft</a>` : ''}<button class="btn" id="aDup">Duplicate</button>${vcode ? `<a class="btn" href="#/v/${esc(vcode)}">Public check page</a>` : ''}
   ${a && inv.status === 'issued' ? '<button class="btn" id="aUnlock">Unlock to change</button><button class="btn danger" id="aVoid">Void</button>' : ''}${(inv.status === 'draft' && (a || mine)) || (a && inv.status === 'imported') ? '<button class="btn danger" id="aDel">Delete</button>' : ''}</div></div>
   <div class="pagesbox"><div class="pages" id="pagesHost"></div></div></div>`);
-  mountPages($('#pagesHost', main), inv);
-  $('#aPrint').onclick = () => printInv(inv); const ash = $('#aShare'); if (ash) ash.onclick = () => shareModal(inv);
+  PH.invoice(inv); mountPages($('#pagesHost', main), inv);
+  $('#aPrint').onclick = e => printInv(inv, e.currentTarget); const ash = $('#aShare'); if (ash) ash.onclick = () => shareModal(inv);
   $('#aDup').onclick = () => { ST.pendingNew = dupOf(inv); location.hash = '#/new'; };
   const un = $('#aUnlock'); if (un) un.onclick = async () => { if (!await confirmBox(`Unlock ${esc(inv.no)} for changes? Its current security code will stop verifying and it will print as a draft until it is issued again. The number stays the same.`, 'Unlock')) return; try { const b = F.writeBatch(ST.db); b.update(D('invoices', inv.id), { status: 'draft', prevCodes: [...(inv.prevCodes || []), inv.code], code: null, seal: null, updatedAt: nowIso() }); b.update(D('verify', vcode), { status: 'superseded', supersededAt: nowIso() }); await b.commit(); logAct('unlock', `Unlocked ${inv.no} for changes`, inv.id); toast('Unlocked. Make the changes, then issue it again.'); location.hash = '#/edit/' + inv.id; } catch (e) { toast(errMsg(e), true); } };
   const vo = $('#aVoid'); if (vo) vo.onclick = async () => { if (!await confirmBox(`Void ${esc(inv.no)}? Anyone who checks its QR code will see that it is void. This cannot be undone.`, 'Void invoice', true)) return; try { const b = F.writeBatch(ST.db); b.update(D('invoices', inv.id), { status: 'void', voidedAt: nowIso(), voidedBy: ST.user.uid, updatedAt: nowIso() }); b.update(D('verify', vcode), { status: 'void', voidedAt: nowIso() }); await b.commit(); toast(inv.no + ' is void'); logAct('void', `Voided ${inv.no} · ${inv.billTo?.name || ''}`, inv.id); } catch (e) { toast(errMsg(e), true); } };
   const de = $('#aDel'); if (de) de.onclick = async () => { if (!await confirmBox(`Delete ${inv.status === 'imported' ? 'imported invoice ' + esc(inv.no) : 'this draft'}? This cannot be undone.`, 'Delete', true)) return; try { await F.deleteDoc(D('invoices', inv.id)); toast('Deleted'); logAct('delete', `Deleted ${inv.status === 'imported' ? 'imported invoice ' + inv.no : 'a draft' + (inv.billTo?.name ? ' for ' + inv.billTo.name : '')}`); location.hash = '#/invoices'; } catch (e) { toast(errMsg(e), true); } };
 }
 function dupOf(inv) { const n = E.fixInv(clone(inv), ST.settings); ['books', 'no', 'code', 'seal', 'fp', 'issuedAt', 'issuedBy', 'issuedByName', 'createdBy', 'createdByName', 'createdAt', 'updatedAt', 'importFile', 'importSheet', 'source', 'prevCodes', 'voidedAt', 'voidedBy', 'total', 'vinList', 'importTotal', '_s'].forEach(k => delete n[k]); n.id = uid(); n.status = 'draft'; n.date = today(); n.preparedBy = myName() || n.preparedBy; n.book = booksOf(inv)[0]; n.bookSet = true; n.items.forEach(i => { const old = i.id; i.id = uid(); n.items.forEach(a => { if (a.parent === old) a._np = i.id; }); }); n.items.forEach(a => { if (a._np) { a.parent = a._np; delete a._np; } }); if (n.remarks && /^Old reference:/.test(n.remarks)) n.remarks = ''; return n; }
-async function printInv(inv) { const pr = $('#printroot'); await E.renderInto(pr, inv, 1); document.body.classList.add('printing'); const t = document.title; document.title = `${inv.no || 'DRAFT'} ${inv.billTo.name || ''}`.trim().replace(/[\\/:*?"<>|]+/g, '-'); const done = () => { document.body.classList.remove('printing'); pr.innerHTML = ''; document.title = t; window.removeEventListener('afterprint', done); }; window.addEventListener('afterprint', done); setTimeout(() => window.print(), 80); }
+/* In the iPhone home-screen app there is no browser print button, so Print hands over the PDF: the share sheet that opens has Print, WhatsApp, Mail and Save to Files. */
+async function printInv(inv, btn) { if (isIOS() && isStandalone()) return sharePdf(inv, btn || document.activeElement); const pr = $('#printroot'); await E.renderInto(pr, inv, 1); document.body.classList.add('printing'); const t = document.title; document.title = `${inv.no || 'DRAFT'} ${inv.billTo.name || ''}`.trim().replace(/[\\/:*?"<>|]+/g, '-'); const done = () => { document.body.classList.remove('printing'); pr.innerHTML = ''; document.title = t; window.removeEventListener('afterprint', done); }; window.addEventListener('afterprint', done); setTimeout(() => window.print(), 80); }
 
 /* ---------- editor ---------- */
 const LISTSRC = { make: 'make', fuel: 'fuel', body: 'body', trans: 'trans', color: 'color', charge: 'charge', by: 'by', pay: 'pay' };
@@ -369,7 +435,7 @@ function viewEditor(id, custKeyArg) {
   const main = shell(id ? 'invoices' : 'new', `<div class="edwrap"><div class="edcol"><div class="edbar"><button class="btn sm ghost" id="eBack" title="Go back (your draft is kept)">← Back</button><span class="saved" id="savedLbl">${ST.ed.createdAt ? 'Draft saved' : 'Not saved yet'}</span><button class="btn sm mshow" id="ePrev">Preview</button><div class="edacts"><button class="btn sm" id="ePrint">Print<span class="dl"> draft</span></button>${ST.ed.createdAt ? '<button class="btn sm danger" id="eDel" aria-label="Delete draft"><span class="dl">Delete draft</span><span class="ml">Delete</span></button>' : ''}<button class="btn sm dark" id="eDone">Save<span class="dl"> & close</span></button><button class="btn pri" id="eIssue">Issue<span class="dl"> invoice</span></button></div></div><div id="editor"></div></div><div class="prevcol" id="prevCol"><div class="prevhd mshow"><b>Preview</b><button class="btn sm dark" id="ePrevX">Close preview</button></div><p class="prevtip">Click any text on the invoice to make it bold, underlined, bigger or coloured, or to change the words. Prices, totals and numbers stay locked.</p><div class="pages" id="prevHost"></div></div></div>`);
   if (E.syncInco(ST.ed) && ST.ed.createdAt) { ST.edDirty = true; clearTimeout(svT); svT = setTimeout(() => saveDraft(), 1200); }
   renderEditor(); preview(); attachInline($('#prevHost'));
-  $('#ePrint').onclick = () => printInv(ST.ed);
+  $('#ePrint').onclick = e => printInv(ST.ed, e.currentTarget);
   const pv = on => { $('#prevCol').classList.toggle('show', on); document.body.classList.toggle('noscroll', on); if (on) { pvForce = 1; preview(); } };
   $('#ePrev').onclick = () => pv(true); $('#ePrevX').onclick = () => pv(false);
   $('#eBack').onclick = async () => { const meaningful = ST.ed && (ST.ed.createdAt || String(ST.ed.billTo.name || '').trim() || E.ordered(ST.ed).some(o => (o.it || o).model || (o.it || o).price)); if (ST.edDirty && meaningful) await saveDraft(true); else if (!ST.ed.createdAt) ST.edDirty = false; const to = ST.edFrom && !/^#\/(edit|new)/.test(ST.edFrom) ? ST.edFrom : (ST.ed && ST.ed.createdAt ? '#/inv/' + ST.ed.id : '#/invoices'); location.hash = to; };
@@ -447,10 +513,10 @@ function renderEditor() {
     <div class="addrow"><button class="btn sm" data-act="addVeh">+ Vehicle</button><button class="btn sm" data-act="addAcc">+ Accessory</button><button class="btn sm" data-act="addChg" data-desc="Freight / shipping to destination port">+ Freight</button><button class="btn sm" data-act="addChg" data-desc="Marine insurance">+ Insurance</button><button class="btn sm" data-act="addChg">+ Other charge</button><button class="btn sm" data-act="addDisc">+ Discount</button></div>${nextBtn('items')}`) +
     sec('pay', 'Payment', esc((inv.terms || '').slice(0, 40)), paySec(inv, doc)) +
     sec('notes', 'Terms & notes', `${E.notesFor(inv, S).length} printed`, `<div class="grid"><div class="w2">${S.notes.filter(n => !n.only || n.only.includes(inv.type)).map(n => `<label class="chk"><input type="checkbox" data-note="${esc(n.id)}" ${(inv.notes[n.id] ?? !!n.d) ? 'checked' : ''}><span><b>${esc(n.t)}</b></span></label>`).join('')}${a ? '<p class="hint">Change the wording in Settings → Notes.</p>' : ''}</div></div>`);
-  refreshCustList(); if (keep) window.scrollTo(0, keep); if (fsel) { const el = $(fsel, ed); if (el) { window.__noComboOpen = 1; el.focus(); window.__noComboOpen = 0; try { const L = String(el.value).length; el.setSelectionRange(L, L); } catch (er) { } } }
+  PH.editor(); refreshCustList(); if (keep) window.scrollTo(0, keep); if (fsel) { const el = $(fsel, ed); if (el) { window.__noComboOpen = 1; el.focus(); window.__noComboOpen = 0; try { const L = String(el.value).length; el.setSelectionRange(L, L); } catch (er) { } } }
 }
 let pvT, pvForce = 0; function preview() { clearTimeout(pvT); pvT = setTimeout(() => { const h = $('#prevHost'); if (!h || !ST.ed) return; if (isEditingPreview()) return; if (!h.clientWidth && !pvForce) return; pvForce = 0; const s = Math.min(1, (h.clientWidth - 4) / E.PW); E.renderInto(h, ST.ed, s > 0 ? s : 0.6); }, 160); }
-let svT; function dirty() { if (ST.ed && E.syncInco(ST.ed)) { const box = $('#f-incoterm'); if (box) setTimeout(() => renderEditor(), 0); toast(ST.ed.incoterm === 'CFR' ? 'Freight is on this invoice, so the Incoterm is now CFR (no longer FOB/EXW).' : 'No freight line any more: Incoterm back to ' + ST.ed.incoterm + '.'); } ST.edDirty = true; const l = $('#savedLbl'); if (l) l.textContent = 'Unsaved changes'; clearTimeout(svT); svT = setTimeout(() => saveDraft(), 1200); preview(); }
+let svT; function dirty() { if (ST.ed && E.syncInco(ST.ed)) { const box = $('#f-incoterm'); if (box) setTimeout(() => renderEditor(), 0); toast(ST.ed.incoterm === 'CFR' ? 'Freight is on this invoice, so the Incoterm is now CFR (no longer FOB/EXW).' : 'No freight line any more: Incoterm back to ' + ST.ed.incoterm + '.'); } ST.edDirty = true; PH.editorTouched(); const l = $('#savedLbl'); if (l) l.textContent = 'Unsaved changes'; clearTimeout(svT); svT = setTimeout(() => saveDraft(), 1200); preview(); }
 const RERENDER = new Set(['type', 'cons.same', 'notify.on', 'currency', 'bankId', 'fxRate', 'billTo.name']);
 const capsOk = t => (t.tagName === 'TEXTAREA' || t.type === 'text');
 function capsOn(t) { const d = t.closest && t.closest('details.sec'); return d && ST.caps.has(d.dataset.s); }
@@ -511,6 +577,8 @@ function startInvoice(o) {
   if (o.qty) v.qty = o.qty; if (num(o.price) > 0) v.price = num(o.price); if (o.cur && E.CUR[o.cur]) inv.currency = o.cur; if (o.enqId) inv.enqId = o.enqId;
   ST.pendingNew = inv; ST.ed = null; location.hash = '#/new';
 }
+PH.initPhone({ ST, isAdmin, parseRoute: () => parseRoute(), route: () => route(), shell, hisaabOn: () => hisaabOn(), ensureHisaab: () => hisaabWarm(), hisaabApi: o => fetch(HISAAB_API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(o), redirect: 'follow' }).then(r => r.json()), NAVICO, coShort, statusLabel, toast, dupOf, closeModal, fillFromCustomer, redrawEditor: () => renderEditor(), dirty: () => dirty() });
+PH.installed(isStandalone());
 DL.initDeals({ ST, logAct: (...x) => logAct(...x), isAdmin, clean, route: () => route(), shell, openModal, closeModal, confirmBox, toast, errMsg, coShort, statusLabel, verifyBase, findCust, startInvoice, loadScript: (...x) => loadScript(...x), inBook: (...x) => inBook(...x), bookTabs: (...x) => bookTabs(...x), BOOKS: () => BOOKS(), download: (...x) => download(...x), csv: x => csv(x), saveSettingsNow: async () => { const s2 = clean(ST.settings); await F.setDoc(D('meta', 'settings'), s2); } });
 const meaningful = inv => (inv.billTo.name || '').trim() || inv.items.some(i => num(i.price) > 0 || (i.model || '').trim() || (i.desc || '').trim());
 async function saveDraft(force) { if (ST.pv) { const l = $('#savedLbl'); if (l) l.textContent = 'Preview: not saved'; ST.edDirty = false; return false; }
@@ -576,6 +644,7 @@ function drawCustomers() {
   const host = $('#custBody'); if (!host) return; const q = ST.cq.trim().toUpperCase(); const cb = custBooks();
   const rows = [...ST.customers.values()].filter(c => custInBook(c, cb)).filter(c => !q || [c.name, c.company, c.country, c.phone, c.email, c.ship?.pod].join(' ').toUpperCase().includes(q)).sort((a, b) => String(b.lastDate || '').localeCompare(String(a.lastDate || '')) || String(a.name).localeCompare(b.name));
   if (!rows.length) { host.innerHTML = `<div class="empty"><b>${ST.customers.size ? 'No match' : 'No customers yet'}</b>${ST.customers.size ? '' : 'Customers appear when an invoice is issued or old invoices are imported.'}</div>`; return; }
+  if (PH.on()) { host.innerHTML = PH.customerRows(rows.slice(0, 600), c => isAdmin() ? (c.count || 0) : (myCnt[c.id] || 0)); return; }
   host.innerHTML = `<div class="stats"><span><b>${rows.length}</b> customers</span></div><div class="scroll"><table class="tbl"><thead><tr><th>Customer</th><th>Country</th><th class="hm">Phone</th><th class="hm">E-mail</th><th class="n">Invoices</th><th>Last invoice</th></tr></thead><tbody>${rows.slice(0, 600).map(c => `<tr class="click" data-go="#/cust/${esc(c.id)}"><td><a href="#/cust/${esc(c.id)}"><b>${esc(c.name)}</b></a>${c.company ? `<br><small>${esc(c.company)}</small>` : ''}</td><td>${esc(c.country || '')}${c.ship?.pod ? `<br><small>${esc(c.ship.pod)}</small>` : ''}</td><td class="hm">${esc(c.phone || '')}</td><td class="hm">${esc(c.email || '')}</td><td class="n">${esc(isAdmin() ? (c.count || 0) : (myCnt[c.id] || 0))}</td><td><span class="mono">${esc(c.lastNo || '')}</span><br><small>${esc(ddmmyyyy(c.lastDate))}</small></td></tr>`).join('')}</tbody></table></div>`;
 }
 function viewCustomer(key) {
@@ -586,7 +655,7 @@ function viewCustomer(key) {
   shell('customers', `<div class="ph"><div><a href="#/customers" class="linkbtn">← All customers</a><h1>${esc(c.name)}</h1><div class="sub">${esc([c.country, c.ship?.pod].filter(Boolean).join(' · '))}</div></div><span class="sp"></span><a class="btn pri" href="#/new/${esc(key)}">+ New invoice for this customer</a></div>${bookTabs(b => [...ST.invoices.values()].filter(i => inBook(i, b) && (i.customerKey || E.custKey(i.billTo?.name)) === key).length)}
   <div class="detail"><div class="dcard"><h3 style="margin-top:0">Details used to fill new invoices</h3><div class="sgrid" style="padding:0">${cf('Company', 'company')}${cf('Contact person', 'contact')}${cf('Address', 'addr', { ta: 1, cls: 'w2' })}${cf('Country', 'country')}${cf('Phone', 'phone')}${cf('E-mail', 'email')}${cf('Tax ID / TRN', 'taxId')}${cf('Usual port of discharge', 'ship.pod')}${cf('Usual destination', 'ship.dest')}</div>
   <div class="acts"><button class="btn dark" id="cSave">Save details</button>${isAdmin() ? '<button class="btn danger" id="cDel">Delete customer</button>' : ''}</div><p class="hint">Issuing a newer invoice for this customer updates these details automatically.</p>${(c.aliases || []).length ? `<p class="hint">Also matched as: ${c.aliases.map(esc).join(', ')}</p>` : ''}</div>
-  <div><div class="panel"><div class="stats"><span><b>${invs.length}</b> ${isAdmin() ? '' : 'of your '}invoices</span>${c.count && isAdmin() ? `<span>Issued over time <b>${esc(c.count)}</b></span>` : ''}</div>${invs.length ? `<div class="scroll"><table class="tbl"><thead><tr><th>Date</th><th>Number</th><th>Vehicles</th><th class="n">Total</th><th>Status</th></tr></thead><tbody>${invs.map(i => `<tr class="click" data-go="#/inv/${esc(i.id)}"><td>${esc(ddmmyyyy(i.date))}</td><td class="mono">${esc(i.no || 'Draft')}</td><td>${esc((i.items || []).filter(x => x.kind === 'vehicle').map(v => E.vTitle(v)).join(', ') || '—')}</td><td class="n">${esc(i.currency)} ${fmt(i.total ?? E.totals(i).total, i.currency)}</td><td>${chip(i.status)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">No invoices you can see for this customer.</div>'}</div>${DL.statementBlock(key)}</div></div>`);
+  <div><div class="panel"><div class="stats"><span><b>${invs.length}</b> ${isAdmin() ? '' : 'of your '}invoices</span>${c.count && isAdmin() ? `<span>Issued over time <b>${esc(c.count)}</b></span>` : ''}</div>${invs.length && PH.on() ? PH.invoiceRows(invs) : invs.length ? `<div class="scroll"><table class="tbl"><thead><tr><th>Date</th><th>Number</th><th>Vehicles</th><th class="n">Total</th><th>Status</th></tr></thead><tbody>${invs.map(i => `<tr class="click" data-go="#/inv/${esc(i.id)}"><td>${esc(ddmmyyyy(i.date))}</td><td class="mono">${esc(i.no || 'Draft')}</td><td>${esc((i.items || []).filter(x => x.kind === 'vehicle').map(v => E.vTitle(v)).join(', ') || '—')}</td><td class="n">${esc(i.currency)} ${fmt(i.total ?? E.totals(i).total, i.currency)}</td><td>${chip(i.status)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">No invoices you can see for this customer.</div>'}</div>${DL.statementBlock(key)}</div></div>`);
   const sp = $('#stmtPrint'); if (sp) sp.onclick = () => DL.printStatement(key);
   $('#cSave').onclick = async () => { const upd = { updatedAt: nowIso() }; $$('[data-c]').forEach(el => { setP(upd, el.dataset.c, el.value.trim()); }); if (upd.ship) upd.ship = { ...(c.ship || {}), ...upd.ship }; try { await F.setDoc(D('customers', key), upd, { merge: true }); toast('Saved'); logAct('customer', `Edited customer ${c.name}`); } catch (e) { toast(errMsg(e), true); } };
   const d = $('#cDel'); if (d) d.onclick = async () => { if (!await confirmBox(`Delete ${esc(c.name)} from the customer list? Their invoices stay.`, 'Delete', true)) return; try { await F.deleteDoc(D('customers', key)); location.hash = '#/customers'; } catch (e) { toast(errMsg(e), true); } };

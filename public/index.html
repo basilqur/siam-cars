@@ -7,21 +7,41 @@
 <meta name="theme-color" content="#121417">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
-<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black">
-<meta name="apple-mobile-web-app-title" content="SIAM Invoices">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="SIAM">
 <meta name="format-detection" content="telephone=no">
 <!--og--><title>SIAM Invoice Portal</title><meta property="og:title" content="SIAM Invoice Portal"><meta property="og:description" content="Invoices from Roni Motors and SIAM."><meta property="og:image" content="/icons/icon-512.png"><!--/og-->
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23121417'/%3E%3Ctext x='32' y='43' text-anchor='middle' font-family='Georgia,serif' font-weight='700' font-size='30' fill='%23c9a24c'%3ESC%3C/text%3E%3C/svg%3E">
 <link rel="preload" href="fonts/inter-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/cinzel-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/phone.css">
+<link rel="apple-touch-startup-image" media="(device-width:375px) and (device-height:667px) and (-webkit-device-pixel-ratio:2) and (orientation:portrait)" href="icons/launch/750x1334.png">
+<link rel="apple-touch-startup-image" media="(device-width:414px) and (device-height:896px) and (-webkit-device-pixel-ratio:2) and (orientation:portrait)" href="icons/launch/828x1792.png">
+<link rel="apple-touch-startup-image" media="(device-width:375px) and (device-height:812px) and (-webkit-device-pixel-ratio:3) and (orientation:portrait)" href="icons/launch/1125x2436.png">
+<link rel="apple-touch-startup-image" media="(device-width:414px) and (device-height:896px) and (-webkit-device-pixel-ratio:3) and (orientation:portrait)" href="icons/launch/1242x2688.png">
+<link rel="apple-touch-startup-image" media="(device-width:390px) and (device-height:844px) and (-webkit-device-pixel-ratio:3) and (orientation:portrait)" href="icons/launch/1170x2532.png">
+<link rel="apple-touch-startup-image" media="(device-width:393px) and (device-height:852px) and (-webkit-device-pixel-ratio:3) and (orientation:portrait)" href="icons/launch/1179x2556.png">
+<link rel="apple-touch-startup-image" media="(device-width:402px) and (device-height:874px) and (-webkit-device-pixel-ratio:3) and (orientation:portrait)" href="icons/launch/1206x2622.png">
+<link rel="apple-touch-startup-image" media="(device-width:420px) and (device-height:912px) and (-webkit-device-pixel-ratio:3) and (orientation:portrait)" href="icons/launch/1260x2736.png">
+<link rel="apple-touch-startup-image" media="(device-width:428px) and (device-height:926px) and (-webkit-device-pixel-ratio:3) and (orientation:portrait)" href="icons/launch/1284x2778.png">
+<link rel="apple-touch-startup-image" media="(device-width:430px) and (device-height:932px) and (-webkit-device-pixel-ratio:3) and (orientation:portrait)" href="icons/launch/1290x2796.png">
+<link rel="apple-touch-startup-image" media="(device-width:440px) and (device-height:956px) and (-webkit-device-pixel-ratio:3) and (orientation:portrait)" href="icons/launch/1320x2868.png">
+<link rel="apple-touch-startup-image" media="(device-width:466px) and (device-height:678px) and (-webkit-device-pixel-ratio:3) and (orientation:portrait)" href="icons/launch/1398x2034.png">
+<link rel="apple-touch-startup-image" media="(device-width:466px) and (device-height:678px) and (-webkit-device-pixel-ratio:3) and (orientation:landscape)" href="icons/launch/2034x1398.png">
+<link rel="apple-touch-startup-image" media="(device-width:669px) and (device-height:951px) and (-webkit-device-pixel-ratio:3) and (orientation:portrait)" href="icons/launch/2007x2853.png">
+<link rel="apple-touch-startup-image" media="(device-width:669px) and (device-height:951px) and (-webkit-device-pixel-ratio:3) and (orientation:landscape)" href="icons/launch/2853x2007.png">
+<style>
+html.mob .boot{position:fixed;inset:0;background:#121417;display:grid;place-items:center;z-index:99}html.mob .boot img{width:168px;height:168px}html:not(.mob) .boot{display:none}html.mob .boot+.auth{display:none}
+</style>
+<script>if(matchMedia('(max-width:900px), (max-width:1024px) and (pointer:coarse)').matches)document.documentElement.classList.add('mob')</script>
 </head>
 <body>
 <svg id="defs" width="0" height="0" style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true"><defs id="defsIn"></defs></svg>
-<div id="root"><div class="auth"><div class="authcard"><h1>SIAM <i>Invoice Portal</i></h1><p>Loading…</p></div></div></div>
+<div id="root"><div class="boot"><img src="icons/icon-maskable-512.png" alt=""></div><div class="auth"><div class="authcard"><h1>SIAM <i>Invoice Portal</i></h1><p>Loading…</p></div></div></div>
 <div id="printroot"></div>
 <noscript>SIAM Invoice Portal needs JavaScript.</noscript>
 <script>

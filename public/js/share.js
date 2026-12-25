@@ -48,6 +48,12 @@ export async function makePdf(inv, onStep) {
 }
 export const pdfName = inv => `${inv.no || 'DRAFT'} ${inv.billTo?.name || ''}`.trim().replace(/[\\/:*?"<>|]+/g, '-').slice(0, 90) + '.pdf';
 
+/* An iPhone only opens its share menu straight after a tap. If making the PDF took
+   longer than that, ask for one more tap instead of failing. */
+function askShare(file, inv) {
+  const b = C.openModal('PDF ready', '<div class="sharebox"><section><h3>' + esc(file.name) + '</h3><p class="hint">Tap to choose WhatsApp, Mail, Print or Files.</p><button class="btn pri" id="shNow">Share PDF</button></section></div>', false);
+  $('#shNow', b).onclick = async () => { try { await navigator.share({ files: [file], title: file.name.replace(/\.pdf$/, '') }); C.logAct('share', `Shared the PDF of ${inv.no}`, inv.id); const x = document.querySelector('#modal [data-x]'); if (x) x.click(); } catch (e) { if (e.name !== 'AbortError') C.toast('Could not share: ' + (e.message || e), true); } };
+}
 export async function sharePdf(inv, btn) {
   const old = btn ? btn.innerHTML : ''; const set = t => { if (btn) btn.innerHTML = t; };
   if (btn) btn.disabled = true;
@@ -55,7 +61,7 @@ export async function sharePdf(inv, btn) {
     set('Making PDF…'); const blob = await makePdf(inv, (i, n) => set(`Making PDF… ${i}/${n}`)); const name = pdfName(inv);
     const file = new File([blob], name, { type: 'application/pdf' });
     if (isPhone() && navigator.canShare && navigator.canShare({ files: [file] })) {
-      try { await navigator.share({ files: [file], title: name.replace(/\.pdf$/, '') }); C.logAct('share', `Shared the PDF of ${inv.no}`, inv.id); } catch (e) { if (e.name !== 'AbortError') throw e; }
+      try { await navigator.share({ files: [file], title: name.replace(/\.pdf$/, '') }); C.logAct('share', `Shared the PDF of ${inv.no}`, inv.id); } catch (e) { if (e.name === 'NotAllowedError') askShare(file, inv); else if (e.name !== 'AbortError') throw e; }
     } else { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000); C.toast('PDF downloaded'); C.logAct('share', `Downloaded the PDF of ${inv.no}`, inv.id); }
   } catch (e) { console.warn(e); C.toast('Could not make the PDF: ' + (e.message || e), true); }
   finally { if (btn) { btn.disabled = false; btn.innerHTML = old; } }

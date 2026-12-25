@@ -66,6 +66,7 @@ button{cursor:pointer;background:none;border:none}
 .spacer{flex:1}
 .only-wide{display:inline-flex}
 html.in-portal #btn-out{display:none!important}
+html.in-portal{--sat:0px;--sab:0px;--sal:0px;--sar:0px}   /* the portal around it already keeps clear of the clock and the home bar */
 .only-narrow{display:none}
 
 /* ============================ LOGIN ============================ */
@@ -93,7 +94,7 @@ html.in-portal #btn-out{display:none!important}
 .topbar{display:flex;align-items:center;gap:10px;padding:0 14px;padding-top:var(--sat);
   height:calc(52px + var(--sat));flex:0 0 auto;background:var(--panel);border-bottom:1px solid var(--line)}
 .brand{display:flex;flex-direction:column;justify-content:center;min-width:0}
-.brand b{font-weight:800;letter-spacing:.1em;font-size:12.5px;white-space:nowrap;line-height:1.2}
+.brand b{font-weight:800;letter-spacing:.1em;font-size:12.5px;white-space:nowrap;line-height:1.2;overflow:hidden;text-overflow:ellipsis}
 .brand .co{font-weight:700;font-size:9.5px;letter-spacing:.06em;color:var(--ink-3);display:block}
 .brand small{font-weight:500;letter-spacing:.02em;font-size:10.5px;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tbtn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:32px;padding:0 11px;border-radius:8px;
@@ -1345,7 +1346,7 @@ function jsonp(payload, url){
    the red banner up immediately and it never stopped flashing; now it takes
    three failures in a row before the app claims anything is wrong.         */
 function setNet(state,msg){
-  net.state=state; net.lastErr=msg||"";
+  net.state=state; net.lastErr=msg||""; tellPortal();
   var el=$("#sync"); if(!el) return;
   var reallyOff = state==="off" && net.fails>=3;
   var wobbling  = state==="off" && !reallyOff;
@@ -2179,6 +2180,7 @@ function renderAll(){
   if(isCars()){ renderCars(); }
   else { renderChips(); renderMonths(); if(isAll()) renderAllView(); else renderTable(); }
   renderSide(); renderFeed(); renderBulk();
+  tellPortal();
 }
 function applyRole(){
   var ie = can("importExport") ? "" : "none";
@@ -7558,6 +7560,20 @@ function withUsdNote(det, n){
   var pretty=v.toLocaleString("en-US",{minimumFractionDigits:v%1?2:0, maximumFractionDigits:2});
   return (det+" ($"+pretty+")").trim();
 }
+/* Makes one ledger line and sends it. The add row uses it, and so does the
+   payment screen of the phone app, so both always follow the same rules.  */
+function putEntry(a, o){
+  var det=o.details;
+  if(o.usd) det=withUsdNote(det, o.n);
+  var mag=Math.abs(o.n) * (o.usd?USD_RATE:1);
+  var v = (o.sign<0 ? -1 : 1) * mag, ftag="";
+  if(o.fcur && o.fcur!=="AED"){ var fm={}; fm[o.fcur]=v; ftag=withFx("",fm,0); v=0; }     /* euros and dollars stay euros and dollars */
+  var e={id:uid(), accountId:a.id, date:o.date||todayISO(), details:det, payBy:o.payBy, amount:v, tag:ftag};
+  var min=a.entries.reduce(function(m,x){return Math.min(m,x.pos);},0)-1;
+  DB.entries[e.id]=Object.assign({pos:min, deleted:"", createdBy:AUTH.user, createdAt:new Date().toISOString(), updatedBy:AUTH.user, updatedAt:new Date().toISOString()}, e);
+  op({t:"addEntry", e:e});
+  return e;
+}
 function addEntry(){
   if(!canWrite()) return;
   var a=acct(); if(!a.id||isAll()) return toast("Open an account first");
@@ -7567,14 +7583,8 @@ function addEntry(){
   if(!det){ $("#f-det").focus(); return toast("Add a short detail"); }
   var fcur=curOn();
   var wasUsd=usdOn() && fcur==="AED";
-  if(wasUsd) det=withUsdNote(det, n);
-  var mag=Math.abs(n) * (wasUsd?USD_RATE:1);
-  var v = (/-/.test(raw) ? -1 : sign) * mag, ftag="";
-  if(fcur!=="AED"){ var fm={}; fm[fcur]=v; ftag=withFx("",fm,0); v=0; }     /* euros and dollars stay euros and dollars */
-  var e={id:uid(), accountId:a.id, date:$("#f-date").value||todayISO(), details:det, payBy:$("#f-pay").value, amount:v, tag:ftag};
-  var min=a.entries.reduce(function(m,x){return Math.min(m,x.pos);},0)-1;
-  DB.entries[e.id]=Object.assign({pos:min, deleted:"", createdBy:AUTH.user, createdAt:new Date().toISOString(), updatedBy:AUTH.user, updatedAt:new Date().toISOString()}, e);
-  op({t:"addEntry", e:e});
+  var e=putEntry(a, {details:det, n:n, sign:/-/.test(raw)?-1:sign, fcur:fcur, usd:wasUsd, date:$("#f-date").value, payBy:$("#f-pay").value});
+  var v=e.amount, ftag=e.tag;
   $("#f-det").value=""; $("#f-amt").value="";
   $("#f-usd").checked=false; usdHint();          // $ resets every time, so nobody converts twice by accident
   rebuild(); renderAll();
@@ -9214,7 +9224,11 @@ function bind(){
   curSync();
   $("#f-det").addEventListener("keydown",function(e){ if(e.key==="Enter") $("#f-amt").focus(); });
   $$("#seg button").forEach(function(b){ b.onclick=function(){ sign=+b.dataset.sign; $$("#seg button").forEach(function(x){x.classList.toggle("on",x===b);}); }; });
-  $("#fab").onclick=function(){ isCars()?openCarSheet():openAddSheet(); };
+  $("#fab").onclick=function(){
+    if(isCars()) return openCarSheet();
+    if(PORTAL && PORTAL.pay && PORTAL.pay(isAll()?"":S.activeId)) return;     /* the phone app has its own payment screen */
+    openAddSheet();
+  };
 
   var qT; $("#q").addEventListener("input",function(){ var v=this.value; clearTimeout(qT); qT=setTimeout(function(){ ui.q=v; renderChips(); renderTable(); },110); });
   $("#f-payby").addEventListener("change",function(){ ui.payBy=this.value; renderChips(); renderTable(); });
@@ -9394,6 +9408,84 @@ function stepAddDate(n){
   el.dispatchEvent(new Event("change",{bubbles:true}));
 }
 
+/* ======================================================= THE PHONE APP ====
+   The Invoice Portal's phone home screen and its payment screen talk to the
+   books through this, and only this. It hands out nothing the signed-in
+   person could not see here anyway, and every write goes through the same
+   checks, the same queue and the same change log as the add row.          */
+var bridgeT=null;
+function tellPortal(){
+  if(!PORTAL || !PORTAL.changed || bridgeT) return;
+  bridgeT=setTimeout(function(){ bridgeT=null; try{ PORTAL.changed(); }catch(e){} }, 60);
+}
+function bridgeLine(e, a){
+  return {id:e.id, accountId:a.id, account:a.name, date:e.date, details:e.details, payBy:e.payBy, amount:e.amount,
+    currency:a.currency, text:fxText(e)||fmt(e.amount,a.currency), out:fxText(e)?/^-/.test(fxText(e)):e.amount<0, by:e.createdBy||"", at:e.createdAt||""};
+}
+window.HisaabApp={
+  ready:function(){ return !!(AUTH.token && S.accounts.length && $("#app").classList.contains("show")); },
+  needsLogin:function(){ return !AUTH.token && !portalTrying && $("#gate").classList.contains("show"); },
+  state:function(){
+    var t=allTotals();
+    return {user:AUTH.user, canEdit:!readOnly(), canDel:can("del"), rate:USD_RATE, activeId:S.activeId,
+      net:net.state==="off"&&net.fails>=3?"offline":net.state, waiting:Q.length,
+      total:t.bal, totalText:fmt(t.bal,mainCurrency()), currency:mainCurrency(), totalFx:fxHeld(t.fx).map(function(c){ return fmt(t.fx[c],c); }),
+      cars:can("cars"), carCount:S.cars.filter(function(c){return c.kind!=="charge";}).length,
+      accounts:visibleAccounts().map(function(a){ var x=totals(a);
+        return {id:a.id, name:a.name, currency:a.currency, bal:x.bal, text:fmt(x.bal,a.currency), locked:acctLocked(a.id),
+          fx:fxHeld(x.fx).map(function(c){ return fmt(x.fx[c],c); })}; })};
+  },
+  recent:function(n){
+    var out=[];
+    visibleAccounts().forEach(function(a){ a.entries.forEach(function(e){ if(!isAnchor(e)&&!isHidden(e)&&e.createdAt) out.push({e:e,a:a}); }); });
+    out.sort(function(x,y){ return String(y.e.createdAt).localeCompare(String(x.e.createdAt)); });
+    return out.slice(0,n||4).map(function(x){ return bridgeLine(x.e,x.a); });
+  },
+  /* what you usually write: matches first in this account, newest and most used on top */
+  suggest:function(accountId, q){
+    q=String(q||"").trim().toUpperCase(); var m={}, i=0;
+    visibleAccounts().forEach(function(a){ a.entries.forEach(function(e){
+      if(isAnchor(e)) return;
+      var d=String(e.details||"").replace(/\s*\(\$[\d,.]+\)\s*$/,"").trim().toUpperCase(); if(!d || d.length>90 || /HTTPS?:/.test(d)) return;
+      if(q && d.indexOf(q)<0) return;
+      var r=m[d]||(m[d]={d:d,n:0,own:0,last:"",pay:e.payBy});
+      r.n++; if(a.id===accountId) r.own++; if((e.date||"")>r.last){ r.last=e.date||""; r.pay=e.payBy; }
+    }); });
+    return Object.keys(m).map(function(k){ return m[k]; }).filter(function(r){ return q || r.own; }).sort(function(x,y){
+      var sx=(q&&x.d.indexOf(q)===0?4:0)+(x.own?2:0)+Math.min(3,x.n/3), sy=(q&&y.d.indexOf(q)===0?4:0)+(y.own?2:0)+Math.min(3,y.n/3);
+      return sy-sx || y.last.localeCompare(x.last);
+    }).slice(0,8).map(function(r){ return {details:r.d, payBy:r.pay}; });
+  },
+  add:function(o){
+    if(readOnly()) return {error:"You have view-only access"};
+    var a=visibleAccounts().filter(function(x){ return x.id===o.accountId; })[0];
+    if(!a) return {error:"Choose an account"};
+    if(acctLocked(a.id)) return {error:"That account is locked"};
+    var n=Number(o.n), det=UP(String(o.details||"").trim()), pay=o.payBy==="BANK"?"BANK":"CASH";
+    if(!(n>0)) return {error:"Enter an amount"};
+    if(!det) return {error:"Write what it is for"};
+    var fcur=(pay==="BANK" && FX_CURS.indexOf(o.keep)>-1) ? o.keep : "AED";
+    var e=putEntry(a, {details:det, n:n, sign:o.sign<0?-1:1, fcur:fcur, usd:!!o.usd && fcur==="AED", date:parseDate(o.date)||todayISO(), payBy:pay});
+    rebuild(); renderAll();
+    a=S.accounts.filter(function(x){ return x.id===a.id; })[0]||a;
+    return {ok:true, line:bridgeLine(e,a), balance:fmt(totals(a).bal,a.currency)};
+  },
+  undo:function(id){
+    var e=DB.entries[id]; if(!e || e.createdBy!==AUTH.user || !can("del")) return false;
+    delete DB.entries[id]; op({t:"delete", id:id}); rebuild(); renderAll(); return true;
+  },
+  open:function(accountId){
+    closeModal();
+    if(!accountId) return;
+    if(accountId==="cars") accountId=CARS_ID;
+    else if(accountId==="all") accountId=ALL_ID;
+    else if(!canSeeAccount(accountId)) return;
+    if(S.activeId!==accountId){ S.activeId=accountId; clearPick(); ui.q=""; $("#q").value=""; ui.tag="all"; ui.payBy="all"; ui.month="all"; $("#f-payby").value="all"; cacheAll(); renderAll(); }
+    var t=$("#tabbar .tab.active"); if(t && t.scrollIntoView) t.scrollIntoView({inline:"center",block:"nearest"});
+  },
+  refresh:function(){ if(AUTH.token) pollTick(true); }
+};
+
 /* =============================================================== BOOT ==== */
 function showApp(){
   $("#gate").classList.remove("show");
@@ -9412,7 +9504,7 @@ function loginOK(res){
   $("#gate-pw").value="";
   DB.accounts={}; DB.entries={}; DB.side={}; DB.cars={}; DB.costs={}; DB.audit=[]; DB.online=[]; setLiveKeys({}); liveBaseAll();
   ingest(res); showApp(); flush();
-  toast("Welcome, "+res.user);
+  if(!PORTAL) toast("Welcome, "+res.user);
 }
 /* Everything this page keeps on this device. Used when somebody else signs in
    to the portal here: they must never see the last person's books. */
