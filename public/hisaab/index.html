@@ -882,6 +882,222 @@ body.allview-on .fab{display:none!important}
   #app{height:auto}
 }
 </style>
+<!--newlook-css-->
+<style id="newlook">
+/* ==================================================================== THE NEW LOOK
+   The sheet first. Same colours, same columns, same accounts; what stood around the
+   sheet is one slim bar, one strip of figures and one line of filters.
+   Everything here starts with html.v2, so "Classic look" in the menu brings back the
+   old page exactly as it was.                                                        */
+html.v2{--grid:#e9edf2;--head:#f7f8fa;--bar:#fff;--soft:#6b7688}
+html.v2[data-theme="dark"]{--grid:#212a35;--head:#131921;--bar:#10151c;--soft:#8b99a9;--panel:#0f141a;--panel-2:#171e27;--bg:#0f141a}
+html.v2 body{background:var(--panel);font-size:13.5px}
+html.v2 .num,html.v2 .c-amt,html.v2 .c-bal,html.v2 .bct td{font-variant-numeric:tabular-nums lining-nums}
+html.v2 :focus-visible{outline:2px solid var(--accent);outline-offset:1px;border-radius:6px}
+html.v2 .card,html.v2 .ledger,html.v2 .panel{box-shadow:none}
+.v2only{display:none!important} html.v2 .v2only{display:inline-flex!important}
+
+/* ---- one bar: the accounts, then who is here and the menu ---- */
+html.v2 .topbar{height:calc(48px + var(--sat));padding:var(--sat) 10px 0 0;gap:6px;background:var(--bar)}
+html.v2 .topbar>.brand,html.v2 .topbar>.spacer,html.v2 #actions{display:none!important}
+html.v2:not(.in-portal) .topbar{padding-left:10px}
+html.v2 .tabbar{flex:1 1 auto;min-width:0;height:48px;padding:0 4px 0 6px;gap:0;border:0;background:none;position:static;
+  -webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 26px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 26px),transparent)}
+html.v2 .tab{flex-direction:column;align-items:flex-start;justify-content:center;gap:1px;padding:0 11px;border-radius:0;font-size:12.5px;letter-spacing:.01em;line-height:1.2;color:var(--ink-2);border-bottom:2px solid transparent;border-top:2px solid transparent}
+html.v2 .tab .bal{font-size:11px;font-weight:500;color:var(--soft);letter-spacing:0}
+html.v2 .tab.active{background:none;color:var(--ink);font-weight:700;border-bottom-color:var(--accent)}
+html.v2 .tab.active .bal{color:var(--accent)} html.v2 .tab .bal.neg{color:var(--neg)}
+html.v2 .tab:hover{background:var(--panel-2)}
+html.v2 .tab.all,html.v2 .tab.cars{letter-spacing:.03em}
+html.v2 #tab-add{font-size:18px;font-weight:400;padding:0 12px;align-items:center}
+html.v2 .people{gap:0;margin-left:4px} html.v2 .who{width:26px;height:26px;font-size:8.5px;margin-left:-5px;border-color:var(--bar)} html.v2 .who.off{display:none}
+html.v2 .sync{border:0;padding:0 6px;font-size:12px;font-weight:500;color:var(--soft)}
+html.v2 .topbar>.tbtn{height:32px;border-color:transparent;display:inline-flex}
+html.v2 .topbar>.tbtn:hover{border-color:var(--line)}
+html.v2 #btn-menu{font-size:13px!important;padding:0 12px!important;border-color:var(--line);font-weight:600;color:var(--ink)}
+
+/* ---- the figures, on one strip ---- */
+html.v2 .stats{display:flex;align-items:stretch;gap:0;padding:0 6px;border-top:1px solid var(--grid);border-bottom:1px solid var(--grid);background:var(--panel);overflow-x:auto;scrollbar-width:none;min-height:56px}
+html.v2 .stats::-webkit-scrollbar{display:none}
+html.v2 .card,html.v2 .card.hero{flex:0 0 auto;background:none;border:0;border-radius:0;padding:8px 20px 8px 14px;position:relative;display:flex;flex-direction:column;justify-content:center;text-align:left}
+html.v2 .card+.card::before{content:"";position:absolute;left:0;top:13px;bottom:13px;width:1px;background:var(--grid)}
+html.v2 .card .k{font-size:11.5px;font-weight:500;letter-spacing:0;text-transform:none;color:var(--soft)}
+html.v2 .card .v{font-size:15.5px;font-weight:600;letter-spacing:-.01em;margin-top:1px;white-space:nowrap;display:flex;align-items:baseline;gap:9px}
+html.v2 .card.hero .v{font-size:22px;font-weight:700;letter-spacing:-.02em}
+html.v2 .card .usd2,html.v2 .card.hero .usd2{display:inline;font-size:12px;font-weight:500;margin:0;color:var(--soft)}
+html.v2 .card .fxline{display:inline;font-size:12.5px;font-weight:600;margin:0}
+html.v2 .card.hero:has(.v.multi){container-type:normal}
+html.v2 .card.hero .v.multi .usd2{margin-left:7px} html.v2 .card.hero .v.multi{font-size:19px;gap:4px 16px;flex-wrap:nowrap}
+html.v2 .card .s{display:none}
+html.v2 .card[data-setbalcard]{cursor:pointer} html.v2 .card[data-setbalcard]:hover .k::after{content:" · set";color:var(--accent)}
+html.v2 .statgap{flex:1 1 auto}
+html.v2 .bchk{cursor:pointer;position:sticky!important;right:-6px;background:var(--panel)!important;padding-right:16px!important}
+html.v2 .bchk .v{color:var(--pos)} html.v2 .bchk.bad .v{color:var(--warn)}
+html.v2 .bchk:hover{background:var(--panel-2)}
+
+/* ---- the sheet, edge to edge ---- */
+html.v2 .work{padding:0;gap:0}
+html.v2 .ledger{border:0;border-radius:0}
+html.v2 .toolbar{padding:6px 10px;gap:8px;background:var(--panel);border-bottom:1px solid var(--grid)}
+html.v2 .search{height:30px;background:var(--panel-2);border-color:transparent;max-width:230px;flex:0 1 230px;border-radius:7px}
+html.v2 .search:focus-within{border-color:var(--accent);background:var(--panel)}
+html.v2 .chip{height:26px;padding:0 10px;font-weight:500;font-size:12.5px;border-color:transparent;background:none;border-radius:7px;color:var(--ink-2);white-space:nowrap}
+html.v2 .chip:hover{background:var(--panel-2)} html.v2 .chip.on{background:var(--accent-soft);color:var(--accent);font-weight:600}
+html.v2 #f-reset{color:var(--accent)}
+html.v2 .cpyn{background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn);font-size:11px;font-weight:700;line-height:17px}
+html.v2 select.mini{border-color:transparent;background:none;height:28px;color:var(--ink-2);border-radius:7px;cursor:pointer}
+html.v2 select.mini:hover{background:var(--panel-2)} html.v2 select.mini option{background:var(--panel);color:var(--ink)}
+html.v2 .toolbar .tbtn.ghost{height:28px;border-color:transparent;padding:0 9px}
+html.v2 .toolbar .tbtn.ghost:hover{border-color:var(--line)}
+html.v2 #btn-selall,html.v2 #btn-sort,html.v2 #btn-print{display:none!important}
+html.v2 body:not(.mirror-on) #btn-fx{display:none!important}
+
+html.v2 #tablewrap thead th{background:var(--head);border-bottom:1px solid var(--grid);font-size:12px;font-weight:600;letter-spacing:0;text-transform:none;color:var(--soft);padding:6px 12px}
+html.v2 #tablewrap thead th i{font-style:normal;font-weight:500;opacity:.75;margin-left:4px}
+@media(min-width:761px){html.v2 #tablewrap tbody td{padding:5px 12px;border-bottom:1px solid var(--grid);line-height:1.45;vertical-align:middle}}
+html.v2 .c-det{color:var(--ink)}
+html.v2 .dt{flex:1 1 auto;min-width:0;overflow-wrap:anywhere} html.v2 .tg{flex:0 0 auto;display:flex;gap:5px;align-items:center}
+html.v2 .cpy{float:none;margin:0;display:inline-block;font-weight:600;font-size:11px;letter-spacing:0;padding:0 7px;line-height:18px;border-radius:5px;max-width:190px;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
+html.v2 .cpy.ok{background:none;color:color-mix(in srgb,var(--pos) 82%,var(--ink-3));padding:0 2px} html.v2 .cpy.ok:hover{background:color-mix(in srgb,var(--pos) 13%,transparent)}
+html.v2 .cpy.na,html.v2 .cpy.pend{border-color:transparent;color:var(--ink-3);padding:0 2px}
+html.v2 .pill{border:0;background:none;padding:0;font-size:11.5px;font-weight:600;letter-spacing:.02em;color:var(--soft)} html.v2 .pill.bank{background:none;color:var(--accent)}
+html.v2 .c-amt{font-weight:600} html.v2 .c-bal{color:var(--soft);font-size:13px}
+html.v2 .c-date{color:var(--ink-2);font-size:13px} html.v2 tr.same .c-date{color:var(--ink-3)}
+html.v2 .c-amt.fx .fxsub{font-weight:500}
+html.v2 tbody tr.opening td{border-top:1px solid var(--line);background:var(--head)!important}
+html.v2 .footnote{padding:6px 14px;background:var(--head);border-top:1px solid var(--grid);font-size:12px;color:var(--soft)}
+
+@media(min-width:761px){
+  html.v2 body{overflow:hidden} html.v2 #app{height:100vh;height:100dvh;min-height:0}
+  html.v2 .topbar{position:relative;top:0}
+  html.v2 .work{flex-direction:row} html.v2 .ledger{overflow:hidden}
+  html.v2 .tablewrap{overflow:auto;min-height:0} html.v2 #tablewrap thead th{position:sticky}
+  html.v2 .allview{overflow:auto}
+  html.v2 .toolbar{flex-wrap:nowrap}
+  html.v2 #tagchips{flex:0 1 auto;min-width:0;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:2px} html.v2 #tagchips::-webkit-scrollbar{display:none}
+  html.v2 .toolbar>.tbtn,html.v2 .toolbar>select{flex:0 0 auto}
+  html.v2 #btn-filters{display:none!important}
+  /* columns that stay put whatever is in them */
+  html.v2 #tablewrap>table{table-layout:fixed}
+  html.v2 #thead-row .c-sel{width:46px} html.v2 #thead-row .c-no{width:0;padding:0!important;font-size:0}
+  html.v2 #thead-row .c-date{width:142px} html.v2 #thead-row .c-pay{width:74px} html.v2 #thead-row .c-amt{width:146px;text-align:right} html.v2 #thead-row .c-bal{width:136px;text-align:right} html.v2 #thead-row .c-act{width:76px}
+  html.v2 #tablewrap thead tr:first-child th,html.v2 #tablewrap tbody td{border-right:1px solid var(--grid)}
+  html.v2 #tablewrap thead tr:first-child th.c-no,html.v2 #tablewrap tbody td.c-no,html.v2 #tablewrap th.c-act,html.v2 #tablewrap tbody td.c-act{border-right:0}
+  html.v2 #tablewrap tbody td.c-no{padding:0!important;font-size:0}
+  html.v2 #tablewrap tbody td.c-det>.dtw{display:flex;gap:12px;align-items:center}
+  /* the row's number; its tick box takes over when you point at it or have ticked something */
+  html.v2 #tablewrap td.c-sel{text-align:center;padding:5px 0!important;position:relative;color:var(--ink-3);font-size:12px;font-variant-numeric:tabular-nums;cursor:pointer}
+  html.v2 #tablewrap td.c-sel::after{content:attr(data-n)}
+  html.v2 #tablewrap td.c-sel input{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);margin:0;opacity:0;width:16px;height:16px}
+  html.v2 #tablewrap tr:hover td.c-sel::after,html.v2 body.picking #tablewrap td.c-sel::after{content:""}
+  html.v2 #tablewrap tr:hover td.c-sel input,html.v2 body.picking #tablewrap td.c-sel input,html.v2 #tablewrap td.c-sel input:focus-visible{opacity:1}
+  html.v2 #tablewrap #th-sel{text-align:center;padding-left:0!important;padding-right:0} html.v2 #th-sel input{margin:0;width:16px;height:16px;vertical-align:middle}
+  html.v2 .eye,html.v2 .drag,html.v2 .rowmenu{opacity:0} html.v2 tr:hover .eye{opacity:.6} html.v2 tr:hover .drag,html.v2 tr:hover .rowmenu,html.v2 .rowmenu:focus-visible{opacity:1}
+  html.v2 .c-act{padding:0 4px!important;white-space:nowrap}
+  html.v2 .c-act button{width:22px;height:22px}
+  /* the entry line belongs to the sheet: same columns, right under the headings */
+  html.v2 #tablewrap #thead-row th{top:0;height:30px} html.v2 #tablewrap .addtr>th{top:30px;padding:0;background:var(--panel);border-bottom:2px solid var(--line);text-transform:none;letter-spacing:0;z-index:3;overflow:visible}
+  html.v2 .addtr #addrow{display:grid!important;grid-template-columns:46px 142px minmax(0,1fr) 74px 358px;gap:0;padding:0;background:color-mix(in srgb,var(--accent-soft) 55%,var(--panel));border:0;align-items:stretch;font-weight:400;position:relative}
+  html.v2 .addtr #addrow>*{border:0;border-right:1px solid var(--grid);border-radius:0;height:36px;background:none;margin:0;box-shadow:none!important;font-size:13.5px;color:var(--ink)}
+  html.v2 .addtr #addrow>input:focus,html.v2 .addtr #addrow>select:focus,html.v2 .addtr .addend input:focus{outline:2px solid var(--accent);outline-offset:-2px;border-radius:0;background:var(--panel)}
+  html.v2 .addtr #f-date{width:auto;min-width:0;padding:0 4px 0 12px;font-size:13px} html.v2 .addtr #f-det{min-width:0;padding:0 12px} html.v2 .addtr #f-pay{width:auto;padding:0 2px 0 8px;font-size:12px;font-weight:600}
+  html.v2 .addtr .dstep{width:auto;flex-direction:column;opacity:.75}
+  html.v2 .addtr .addend{display:flex;align-items:center;gap:6px;padding:0 8px 0 6px;border-right:0}
+  html.v2 .addend>*{height:28px!important;flex:0 0 auto} html.v2 .addend .seg button{padding:0 9px;font-size:11.5px} html.v2 .addend #f-amt{flex:1 1 90px;width:auto;min-width:70px;border-color:var(--line);background:var(--panel)}
+  html.v2 .addend .usd{padding:0 7px;gap:4px;font-weight:700} html.v2 .addend #f-cur{width:64px;padding:0 2px 0 6px;font-size:12px} html.v2 .addend #btn-add{height:28px!important;padding:0 12px;font-size:0;border-radius:7px} html.v2 .addend #btn-add::after{content:"Add";font-size:12.5px}
+  html.v2 #usd-hint:empty{display:none} html.v2 .addtr #f-det::placeholder{text-transform:none} html.v2 #usd-hint:not(:empty){position:absolute;right:86px;top:38px;height:auto!important;background:var(--ink);color:var(--bg);padding:3px 9px;border-radius:6px;z-index:6;font-size:12px}
+  html.v2 .side{flex:0 0 300px;border-left:1px solid var(--grid);gap:0;padding:0} html.v2 body.noside .side{display:none}
+  html.v2 .side .panel{border:0;border-radius:0;border-bottom:1px solid var(--grid)}
+  html.v2 .panel h4{background:none;border:0;padding:11px 14px 7px;font-size:13px;font-weight:700;letter-spacing:0;text-transform:none;color:var(--ink)}
+  html.v2 .panel h4{position:relative} html.v2 .panel .pgrip{opacity:0;position:absolute;left:0;width:13px} html.v2 .panel:hover .pgrip{opacity:.7}
+  html.v2 .fi,html.v2 .pitem,html.v2 .rem-item,html.v2 .kv{border-bottom:0;padding:5px 14px} html.v2 .fi{padding:6px 14px}
+  html.v2 .padd{padding:6px 12px 12px}
+  html.v2 .c-pay{overflow:hidden}
+  html.v2 .sheetbtn.on{background:var(--accent-soft);color:var(--accent)}
+}
+/* a narrower window: the details keep their room */
+@media(min-width:761px) and (max-width:1120px){
+  html.v2 #thead-row .c-date{width:134px} html.v2 #thead-row .c-amt{width:128px} html.v2 #thead-row .c-bal{width:118px} html.v2 #thead-row .c-act{width:50px} html.v2 #thead-row .c-pay{width:62px} html.v2 .c-act .eye{display:none}
+  html.v2 .addtr #addrow{grid-template-columns:46px 134px minmax(0,1fr) 62px 296px} html.v2 .addtr .addend{gap:4px;padding:0 5px} html.v2 .addend .seg button{padding:0 6px} html.v2 .addend #f-cur{width:56px} html.v2 .addend #f-amt{min-width:56px;padding:0 6px} html.v2 .addend .usd{padding:0 5px} html.v2 .addend #btn-add{padding:0 9px} html.v2 .addend #btn-add::after{content:"+";font-size:17px;line-height:1}
+  html.v2 #tablewrap tbody td{padding-left:8px;padding-right:8px} html.v2 .who{display:none}
+}
+
+/* ---- the summary of all accounts and the bank check ---- */
+html.v2 .allview{padding:18px 20px 30px} html.v2 .alltot{background:none;border-color:var(--grid);border-radius:10px}
+html.v2 .atable th{font-size:12px;letter-spacing:0;text-transform:none;font-weight:600;color:var(--soft);background:var(--head)} html.v2 .atable td{padding:8px 10px;border-bottom-color:var(--grid)}
+.bcwrap{display:grid;grid-template-columns:minmax(0,560px) minmax(260px,1fr);gap:22px;align-items:start}
+.bct{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:14px;background:var(--panel)}
+.bct td,.bct th{border:1px solid var(--line);padding:7px 10px;text-align:right;white-space:nowrap;position:static;background:none;text-transform:none;letter-spacing:0;font-size:inherit;line-height:1.4}
+.bct th{font-weight:600;color:var(--ink-3);font-size:12.5px} .bct td:first-child,.bct th:first-child{text-align:left;font-weight:600;color:var(--ink)}
+.bct tr.gap td{border-left:0;border-right:0;height:12px;padding:0} .bct tr.sum td{font-weight:700;background:var(--panel-2)}
+.bct small.ph{display:none} @media(max-width:760px){.bct small.ph{display:block}} .bct small{display:block;color:var(--ink-3);font-size:11.5px;font-weight:500} .bct .off td{color:var(--ink-3)} .bct input[type=checkbox]{accent-color:var(--accent);width:15px;height:15px;vertical-align:-2px;margin-right:7px}
+.bcres{border-radius:12px;padding:14px 16px;background:color-mix(in srgb,var(--pos) 11%,transparent);margin-bottom:14px} .bcres.bad{background:color-mix(in srgb,var(--warn) 13%,transparent)}
+.bcres b{display:block;font-size:22px;letter-spacing:-.02em;font-variant-numeric:tabular-nums} .bcres span{font-size:13px;color:var(--ink-2);line-height:1.5}
+.bcg h5{margin:14px 0 4px;font-size:13.5px} .bcg summary{list-style:none;cursor:pointer} .bcg summary::-webkit-details-marker{display:none} .bcg summary h5::after{content:" ▾";color:var(--ink-3)} .bcg p{margin:2px 0 6px;font-size:12.5px;color:var(--ink-3);line-height:1.5}
+.bcl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:8px 0;border-top:1px solid var(--line-2);font-size:13px;align-items:center}
+.bcl>div:first-child{min-width:0;overflow-wrap:anywhere} .bcl small{display:block;color:var(--ink-3);font-size:12px} .bcl .am{font-weight:700;font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+.bcl .do{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap;margin-top:3px} .bcl .do .tbtn{border:0;padding:0 8px 0 0;color:var(--accent);font-weight:600;background:none} .bcl .do .tbtn,.bcl .do select{height:28px;font-size:12px} .bcl .do select{border:1px solid var(--line);border-radius:8px;background:var(--panel-2);padding:0 6px;color:var(--ink)}
+.bcl.hit{background:color-mix(in srgb,var(--warn) 9%,transparent);margin:0 -10px;padding:9px 10px;border-radius:8px;border-top:0;margin-bottom:4px}
+.bcsay{margin-top:14px;font-size:13px} .bcsay summary{cursor:pointer;color:var(--accent);font-weight:600} .bcsay .row{display:grid;grid-template-columns:90px repeat(3,minmax(0,1fr));gap:6px;align-items:center;margin-top:8px}
+.bcsay input{width:100%;min-width:0;height:34px;border:1px solid var(--line);border-radius:8px;background:var(--panel-2);padding:0 8px;text-align:right;font-variant-numeric:tabular-nums;color:var(--ink)}
+.bcsay .msg{grid-column:1/-1;font-size:12.5px;color:var(--ink-3)}
+.v2 .allview .bcbox{margin-top:20px} .allview .bcbox{border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-bottom:16px} .allview .bcbox>h3{margin:0 0 12px;font-size:15px}
+@media(max-width:900px){.bcwrap{grid-template-columns:minmax(0,1fr);gap:14px}}
+@media(max-width:760px){.bct{font-size:13.5px}.bct td,.bct th{padding:8px 8px}.bct td:nth-child(3):not([colspan]),.bct th:nth-child(3){display:none}.bct small{white-space:normal}.allview .bcbox{padding:12px}.bcl .do .tbtn,.bcl .do select{height:38px}}
+
+.ctx{max-height:calc(100dvh - 20px);overflow-y:auto;overscroll-behavior:contain} @media(max-width:760px){.ctx{max-height:min(78dvh,640px)}}
+/* ---- the menu and "find anything" ---- */
+.mgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:4px 14px} .mgrid h5{grid-column:1/-1;margin:14px 0 2px;font-size:12.5px;color:var(--ink-3);font-weight:600} .mgrid h5:first-child{margin-top:0}
+.mgrid button{text-align:left;padding:9px 11px;border-radius:9px;border:0;color:var(--ink)} .mgrid button:hover{background:var(--panel-2)} .mgrid b{display:block;font-size:13.5px;font-weight:600} .mgrid span{display:block;font-size:12px;color:var(--ink-3);margin-top:1px;line-height:1.4}
+.find input{width:100%;height:46px;border:0;border-bottom:1px solid var(--line);background:none;padding:0 18px;font-size:17px;outline:none!important;color:var(--ink)} .find .res{max-height:60vh;overflow:auto;padding:6px}
+.find .res button{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 14px;width:100%;text-align:left;padding:8px 12px;border-radius:8px;color:var(--ink);align-items:center} .find .res button.on,.find .res button:hover{background:var(--accent-soft)}
+.find .res b{font-weight:600;overflow-wrap:anywhere} .find .res small{color:var(--ink-3);font-size:12px} .find .res .am{font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap} .find h5{margin:8px 12px 2px;font-size:12px;color:var(--ink-3)} .find p{padding:8px 14px;color:var(--ink-3);margin:0}
+#modal.findmode{width:min(680px,100%);align-self:flex-start;margin-top:8vh}
+
+/* =========================================================================== PHONE */
+@media(max-width:760px){
+  html.v2 .topbar{position:sticky;top:0;z-index:55;height:50px;padding:0 4px 0 0;border-bottom:1px solid var(--grid)}
+  html.v2 .tabbar{position:static;height:50px;padding:0 0 0 2px}
+  html.v2 .tab{padding:0 12px;font-size:13px} html.v2 .tab .bal{font-size:11.5px}
+  html.v2 .people,html.v2 #btn-hist2,html.v2 #btn-refresh{display:none!important} html.v2 .sync span{display:none} html.v2 .sync{padding:0 4px} html.v2 .sync.off span,html.v2 .sync.saving span{display:inline}
+  html.v2 .topbar>.tbtn{height:44px;min-width:44px} html.v2 #btn-menu{border:0;font-size:0!important;padding:0!important;width:44px} html.v2 #btn-menu::after{content:"⋯";font-size:22px;color:var(--ink)} html.v2 #btn-find{padding:0}
+  html.v2 .stats{padding:0 4px;gap:0;min-height:0;scroll-snap-type:none;border-top:0}
+  html.v2 .stats .card,html.v2 .stats .card.hero{flex:0 0 auto;padding:9px 16px 10px 12px} html.v2 .card .k{font-size:12px} html.v2 .card .v{font-size:15px} html.v2 .card.hero .v{font-size:21px} html.v2 .card.hero .v.multi{font-size:17px} html.v2 .statgap{display:none}
+  html.v2 .work{padding:0 0 calc(96px + var(--sab))} html.v2 .ledger{border-radius:0}
+  html.v2 .toolbar{position:sticky;top:50px;z-index:50;padding:7px 10px;border-bottom:1px solid var(--grid)} html.v2 .toolbar .search{max-width:none;min-width:0;flex:1 1 0;height:38px} html.v2 .bulkbar .sw2{width:28px;height:28px} html.v2 #bulk-tags{gap:7px!important}
+  html.v2 .toolbar .tbtn.ghost{height:38px;border-color:var(--line)} html.v2 #btn-side{display:none!important}
+  html.v2 .chip{height:34px;border-color:var(--line)} html.v2 body.filtersopen #tagchips{gap:6px} html.v2 body.filtersopen select.mini{border-color:var(--line);height:36px;flex:1 1 40%}
+  /* a payment: what it was and how much; under it when, how, where, and the balance */
+  html.v2 .tablewrap tbody tr{grid-template-columns:auto auto minmax(0,1fr) auto 26px;gap:3px 9px;padding:11px 6px 11px 14px;border-bottom:1px solid var(--grid);align-items:baseline}
+  html.v2 .tablewrap tbody td{padding:0;border:0} html.v2 #btn-fx{display:none!important}
+  html.v2 .tablewrap tbody td.c-det,html.v2 .tablewrap tbody td.c-det>.dtw{display:contents}
+  html.v2 .tablewrap .dt{grid-column:1/4;grid-row:1;font-size:14.5px;line-height:1.35;font-weight:500}
+  html.v2 .tablewrap tbody td.c-amt{grid-column:4;grid-row:1;font-size:15px;font-weight:650}
+  html.v2 .tablewrap tbody td.c-date{grid-column:1;grid-row:2;font-size:12.5px;margin:0;color:var(--soft);opacity:1}
+  html.v2 .tablewrap tbody td.c-pay{grid-column:2;grid-row:2;margin:0;padding:0;justify-self:start} html.v2 .tablewrap .pill{font-size:12px}
+  html.v2 .tablewrap .tg{grid-column:3;grid-row:2;flex-wrap:wrap;min-width:0;gap:4px 6px} html.v2 .tablewrap .cpy{display:inline-block;margin:0;font-size:11.5px;max-width:46vw}
+  html.v2 .tablewrap tbody td.c-bal{grid-column:4;grid-row:2;font-size:12.5px;margin:0}
+  html.v2 .tablewrap tbody td.c-act{grid-column:5;grid-row:1/3;width:26px;align-self:stretch} html.v2 .c-act .drag{display:none} html.v2 .c-act .rowmenu{width:32px;height:40px;font-size:18px;opacity:.7}
+  html.v2 .tablewrap tbody td.c-sel,html.v2 .tablewrap tbody td.c-no{display:none}
+  html.v2 body.picking .tablewrap tbody tr{padding-left:46px} html.v2 body.picking .tablewrap tbody td.c-sel{display:block;position:absolute;grid-column:auto;grid-row:auto;left:12px;top:12px;padding:0!important} html.v2 .c-sel input{width:23px;height:23px}
+  html.v2 .tablewrap .c-det .edit{grid-column:1/-1;grid-row:1} html.v2 .tablewrap tr:has(.c-det .edit) .c-amt{display:none}
+  html.v2 .tablewrap tr.opening .dt{font-size:13px;font-weight:600}
+  html.v2 .footnote{font-size:12.5px;padding:10px 14px}
+  /* all accounts: a name and what it holds, one under the other */
+  html.v2 .allview{padding:4px 0 20px} html.v2 .allview>.hint{padding:0 14px} html.v2 .allview .bcbox{margin:18px 10px 0}
+  html.v2 .atable tr{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:2px 12px;border:0;border-bottom:1px solid var(--grid);border-radius:0;margin:0;padding:12px 14px;background:none;align-items:baseline}
+  html.v2 .atable td{display:none;padding:0;border:0;font-size:12.5px;color:var(--soft)!important;background:none!important} html.v2 .atable td:first-child{display:block;grid-column:1/3;grid-row:1;border:0;padding:0;margin:0;font-size:15px;color:var(--ink)!important}
+  html.v2 .atable td[data-l=Balance]{display:block;grid-column:3;grid-row:1;font-size:15.5px;color:var(--ink)!important} html.v2 .atable td[data-l=Balance]::before{content:none}
+  html.v2 .atable td[data-l=Cash],html.v2 .atable td[data-l=Bank]{display:block;grid-row:2;text-align:left} html.v2 .atable td[data-l=Cash]::before,html.v2 .atable td[data-l=Bank]::before{margin-right:5px;font-size:12.5px} html.v2 .atable td .fxline{display:inline;font-size:12.5px;font-weight:500;color:var(--soft);margin-left:7px}
+  html.v2 .atable td[data-l=Bank]{grid-column:2/4;white-space:normal} html.v2 .atable tfoot tr{border:0;background:var(--head)}
+  html.v2 .side{gap:10px;padding:12px 10px 0} html.v2 .panel{border-color:var(--grid)}
+  html.v2 .mgrid{grid-template-columns:1fr 1fr;gap:4px} html.v2 .mgrid button{padding:12px 10px;background:var(--panel-2)} html.v2 .mgrid span{display:none}
+  #modal.findmode{align-self:flex-end;margin:0} html.v2 .cx-sel{display:flex}
+}
+@media print{html.v2 .stats{display:none!important} html.v2 .addtr{display:none!important} html.v2 body{overflow:visible} html.v2 #app{height:auto} html.v2 .tablewrap{overflow:visible} html.v2 thead th{position:static}}
+@media(prefers-reduced-motion:reduce){html.v2 *{animation:none!important;transition:none!important}}
+</style>
+<!--/newlook-css-->
 </head>
 <body>
 
@@ -1057,6 +1273,8 @@ body.allview-on .fab{display:none!important}
 
 <script>
 "use strict";
+var V2=(function(){ try{ return localStorage.getItem("siam.look")!=="classic"; }catch(e){ return true; } })(), REST=null;
+if(V2) document.documentElement.classList.add("v2");
 /* ===========================================================================
    SIAM HISAAB — client.  Talks to the Google Apps Script backend (Code.gs).
    =========================================================================== */
@@ -1095,8 +1313,8 @@ var TAGS = [
 ];
 var PERSON_COLORS = ["#2563eb","#16a34a","#d97706","#7c3aed","#0d9488","#dc2626","#db2777","#0891b2"];
 var CUR_DEC = {JPY:0, KRW:0};
-var $ = function(s,r){return (r||document).querySelector(s);};
-var $$ = function(s,r){return Array.prototype.slice.call((r||document).querySelectorAll(s));};
+var $ = function(s,r){ if(REST && s.indexOf("#tbody ")===0) restRows(); return (r||document).querySelector(s); };
+var $$ = function(s,r){ if(REST && s.indexOf("#tbody ")===0) restRows(); return Array.prototype.slice.call((r||document).querySelectorAll(s)); };
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,8);}
 /* Details of payment are always stored and shown in capitals, whatever was
    typed. One column, one look — and searching stops depending on how somebody
@@ -2204,6 +2422,231 @@ function renderAll(){
   renderSide(); renderFeed(); renderBulk();
   tellPortal();
 }
+
+/*newlook-js*/
+/* ==================================================================== THE NEW LOOK
+   (styles: <style id="newlook">). "Classic look" in the menu switches it off on this device. */
+function setLook(k){ try{ localStorage.setItem("siam.look",k); }catch(e){} cacheAll(); location.reload(); }
+/* money inside the sheet: the currency is in the heading, so a cell is only the figure */
+function plain(v,cur,plus){ v=Number(v)||0; var d=dec(cur); return (v<0?"-":(plus&&v>0?"+":""))+Math.abs(v).toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d}); }
+/* a long sheet: the first screen at once, the rest a moment later. Anything that looks for a row gets all of them. */
+function restRows(){
+  if(!REST) return; var r=REST; REST=null; clearTimeout(r.t);
+  document.getElementById("tbody").insertAdjacentHTML("beforeend", r.h);
+  var oc=document.getElementById("opening-cell"); if(oc){ oc.style.cursor="text"; oc.onclick=function(){ editOpening(oc); }; }
+}
+function lookSetup(){
+  if(!V2) return;
+  var tb=$(".topbar"), sync=$("#sync"), people=$("#people");
+  tb.insertBefore($("#tabbar"), tb.firstChild);
+  function btn(id,txt,tip,fn,before){ var b=document.createElement("button"); b.type="button"; b.className="tbtn v2only"; b.id=id; b.title=tip; b.innerHTML=txt; b.onclick=fn; tb.insertBefore(b,before); return b; }
+  btn("btn-find",'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-label="Find anything"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>',"Find anything, in every account (Ctrl K)",openFind,people);
+  btn("btn-hist2","History","Every change, who and when",function(){ openHistory(null); },$("#btn-menu"));
+  $("#btn-menu").textContent="Menu"; $("#btn-menu").classList.remove("only-narrow");
+  var side=document.createElement("button"); side.type="button"; side.className="tbtn ghost sheetbtn v2only"; side.id="btn-side"; side.textContent="Side panel"; side.title="Activity, reminders, receivable and payable";
+  var pref=null; try{ pref=localStorage.getItem("siam.side"); }catch(e){}
+  function paint(){ side.classList.toggle("on", !document.body.classList.contains("noside")); }
+  document.body.classList.toggle("noside", pref ? pref==="0" : innerWidth<1500); paint();
+  side.onclick=function(){ var off=document.body.classList.toggle("noside"); try{ localStorage.setItem("siam.side", off?"0":"1"); }catch(e){} paint(); };
+  $("#toolbar").appendChild(side);
+  var sp=$("#toolbar .spacer"), tb2=$("#toolbar"); if(sp){ tb2.insertBefore(sp, $("#f-payby")); }          /* filters left, choices right */
+  tb2.insertBefore($("#f-reset"), sp);
+  $("#btn-selall").title="Tick several rows";
+  /* the entry line, inside the sheet */
+  var tr=document.createElement("tr"); tr.className="addtr"; tr.innerHTML='<th colspan="8"></th>'; $("#tablewrap thead").appendChild(tr);
+  var ar=$("#addrow"), end=document.createElement("div"); end.className="addend";
+  ["#seg","#f-cur","#f-amt","#usd-wrap","#btn-add"].forEach(function(s){ end.appendChild($(s)); }); ar.appendChild(end); ar.appendChild($("#usd-hint"));
+  $("#f-det").placeholder="Write a new payment here…";
+  placeAdd(); window.addEventListener("resize",placeAdd); window.addEventListener("beforeprint",restRows);
+  document.addEventListener("keydown",function(e){ if((e.ctrlKey||e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase()==="k"){ e.preventDefault(); openFind(); } });
+}
+function placeAdd(){
+  if(!V2) return; var ar=$("#addrow"), th=$(".addtr>th"); if(!ar||!th||ar.parentNode.id==="add-host") return;
+  if(isTouch()){ if(ar.parentNode===th) $(".ledger").insertBefore(ar, $("#tablewrap")); ar.style.display="none"; }
+  else { if(ar.parentNode!==th) th.appendChild(ar); ar.style.display=""; }
+}
+/* small things that follow every drawing */
+function lookAfter(){
+  if(!V2) return; var a=acct(), plainSheet=!isAll()&&!isCars();
+  document.body.classList.toggle("mirror-on", plainSheet && isMirror(a));
+  var c=plainSheet?a.currency:"AED";
+  $("#thead-row .c-amt").innerHTML="Total <i>"+esc(c)+"</i>"; $("#thead-row .c-bal").innerHTML="Balance <i>"+esc(c)+"</i>";
+  $$("#stats .card").forEach(function(x){ var s=x.querySelector(".s"); if(s && s.textContent.trim()) x.title=s.textContent.trim(); });
+  $$("#stats .card").forEach(function(x){ if(x.querySelector("[data-setbal]")){ x.dataset.setbalcard="1"; x.onclick=function(){ if(canWrite()) openBalances(S.activeId); }; } });
+  if(plainSheet && isMirror(a) && !totals(a).cash){ var dup=$('#stats [data-setbal="BANK"]'); if(dup) dup.closest(".card").remove(); }
+  var g=document.createElement("div"); g.className="statgap"; $("#stats").appendChild(g);
+  if(!isCars() && bankCheckOn()){
+    var r=bankCheck(), b=document.createElement("button"); b.type="button"; b.id="bchk"; b.className="card bchk"+(r.ok?"":" bad");
+    b.innerHTML='<div class="k">Bank check</div><div class="v num">'+(r.ok?"✓ Matches":esc(plain(r.diff,"AED",true))+(r.eurDiff?" · EUR "+esc(plain(r.eurDiff,"EUR",true)):""))+'</div>';
+    b.title=r.ok?"What is in the banks is exactly what the accounts say":"The banks and the accounts do not agree. Click to see why"; b.onclick=function(){ openBankCheck(); };
+    $("#stats").appendChild(b);
+  }
+  var act=$(".tab.active"), bar=$("#tabbar"); if(act&&bar){ var l=act.offsetLeft-bar.offsetLeft, r2=l+act.offsetWidth; if(l<bar.scrollLeft||r2>bar.scrollLeft+bar.clientWidth-30) bar.scrollLeft=Math.max(0,l-40); }
+}
+
+function lookBank(){ if(V2){ drawStats(); lookAfter(); } }
+/* ================================================================== THE BANK CHECK
+   What BASIL used to work out in Excel: everything in the banks (dollars at the fixed
+   rate) against the bank money of SIAM, AUS/JPN, UK/USA and BKK/DXB. Euros are compared
+   on their own, euro for euro. When they differ, it looks for the lines that make the
+   difference. Only for people who may open every account.                              */
+function bankCheckOn(){ return !DEMO && myPerms().accounts==="all" && visibleAccounts().some(isMirror) && visibleAccounts().some(function(a){ return !isMirror(a); }); }
+function r2(v){ return Math.round((Number(v)||0)*100)/100; }
+function bcPeople(){ return visibleAccounts().filter(function(a){ return !isMirror(a) && !/(^|[^A-Z])CASH([^A-Z]|$)/i.test(String(a.name||"")); }); }
+function bcCounted(){
+  var pick=lsGet("bcacc",null), all=bcPeople(), o={}, usual=all.filter(function(a){ return /^(SIAM|AUS\/JPN|UK\/USA|BKK\/DXB)$/i.test(String(a.name||"").trim()); });
+  all.forEach(function(a){ o[a.id]= pick && a.id in pick ? !!pick[a.id] : (usual.length>1 ? usual.indexOf(a)>-1 : true); });
+  return o;
+}
+function bcVal(e){ return r2((Number(e.amount)||0)+(fxOf(e).USD||0)*USD_RATE); }
+function bcBank(e){ return String(e.payBy||"").toUpperCase()==="BANK" || isForeign(e); }
+var BC=null, bcAt="";
+function bankCheck(){
+  var at=STAMP+"|"+USD_RATE+"|"+JSON.stringify(lsGet("bcacc",null)); if(BC && bcAt===at) return BC;
+  var on=bcCounted(), o={banks:[], accs:[], out:[], aed:0, usd:0, eur:0, bank:0, acc:0, accEur:0};
+  visibleAccounts().forEach(function(a){
+    if(isMirror(a)){ var t=totals(a), b={a:a, aed:r2(t.bank), usd:r2(t.fx.USD), eur:r2(t.fx.EUR)}; o.banks.push(b); o.aed+=b.aed; o.usd+=b.usd; o.eur+=b.eur; }
+  });
+  bcPeople().forEach(function(a){
+    var t=totals(a), x={a:a, aed:r2(t.bank), usd:r2(t.fx.USD), eur:r2(t.fx.EUR)}; x.val=r2(x.aed+x.usd*USD_RATE);
+    if(on[a.id]){ o.accs.push(x); o.acc+=x.val; o.accEur+=x.eur; } else if(x.val||x.eur) o.out.push(x);
+  });
+  o.usdAed=r2(o.usd*USD_RATE); o.bank=r2(o.aed+o.usdAed); o.acc=r2(o.acc); o.eur=r2(o.eur); o.accEur=r2(o.accEur); o.aed=r2(o.aed); o.usd=r2(o.usd);
+  o.diff=r2(o.bank-o.acc); o.eurDiff=r2(o.eur-o.accEur); o.ok=Math.abs(o.diff)<0.005 && Math.abs(o.eurDiff)<0.005;
+  BC=o; bcAt=at; return o;
+}
+/* every line that puts the two sides apart, and by how much (bank minus accounts) */
+function bcLines(){
+  var on=bcCounted(), out=[], mir=visibleAccounts().filter(isMirror), base="";
+  function add(kind,e,a,by,note){ if(Math.abs(by)>=0.005) out.push({kind:kind, e:e, a:a, by:r2(by), d:dayKey(e), note:note||""}); }
+  /* between two of your own banks: the same money out of one and into the other */
+  var loose=[]; mir.forEach(function(a){ a.entries.forEach(function(e){ if(!isAnchor(e)&&!isHidden(e)&&dayKey(e)&&!Array.isArray(COPYMATCH[e.id])) loose.push({e:e,a:a,v:bcVal(e)}); }); });
+  var own={}; loose.forEach(function(x){ if(own[x.e.id]||!x.v) return; loose.some(function(y){ if(own[y.e.id]||y.a===x.a||Math.abs(x.v+y.v)>0.004||Math.abs(wioDay(dayKey(x.e))-wioDay(dayKey(y.e)))>10) return false; own[x.e.id]=own[y.e.id]=1; return true; }); });
+  /* a bank line and its copies are compared as a group: one payment may be split over accounts, or leave the bank in two parts */
+  var shares={}, seen={}, L=[];
+  mir.forEach(function(a){ a.entries.forEach(function(e){
+    if(isAnchor(e)||isHidden(e)||!dayKey(e)||own[e.id]) return; var m=COPYMATCH[e.id];
+    if(!m) return add("nocopy",e,a,bcVal(e)); if(m==="none") return add("nothing",e,a,bcVal(e));
+    var o={e:e,a:a,m:m}; L.push(o); m.forEach(function(x){ (shares[x.e.id]=shares[x.e.id]||[]).push(o); });
+  }); });
+  L.forEach(function(o){
+    if(seen[o.e.id]) return; var todo=[o], grp=[], cps={}, why=[], got=0, out_=0, n=0;
+    while(todo.length){ var g=todo.pop(); if(seen[g.e.id]) continue; seen[g.e.id]=1; grp.push(g); g.m.forEach(function(x){ if(!cps[x.e.id]){ cps[x.e.id]=x; todo.push.apply(todo,shares[x.e.id]); } }); }
+    grp.forEach(function(g){ out_+=bcVal(g.e); });
+    Object.keys(cps).forEach(function(id){ var x=cps[id], E=x.e; n++;
+      if(!on[x.a.id]) why.push("in "+x.a.name+", which is not counted here"); else if(isHidden(E)) why.push("left out of the totals in "+x.a.name); else if(!bcBank(E)) why.push("written as "+String(E.payBy||"CASH").toUpperCase()+" in "+x.a.name); else { got+=bcVal(E); } });
+    if(!why.length) why.push(n===1 ? cps[Object.keys(cps)[0]].a.name+" says "+fmt(got,"AED",{plus:true}) : "the parts come to "+fmt(got,"AED",{plus:true}));
+    grp.sort(function(x,y){ return dayKey(x.e)<dayKey(y.e)?1:-1; }); add("part",grp[0].e,grp[0].a,out_-got,why.join("; "));
+  });
+  bcPeople().forEach(function(a){ if(!on[a.id]) return; a.entries.forEach(function(e){
+    if(isAnchor(e)||isHidden(e)||!dayKey(e)||!bcBank(e)||BANKREC[e.id]) return; var d=dayKey(e);
+    if(/BALANC/i.test(String(e.details||"")) && tagTokens(e).indexOf("nb")>-1){ if(d>base) base=d; return add("balance",e,a,-bcVal(e)); }   /* "all hisaab balanced now": start looking from there */
+    add(tagTokens(e).indexOf("nb")>-1?"nb":"norec",e,a,-bcVal(e));
+  }); });
+  out.sort(function(x,y){ return x.d<y.d?1:-1; }); return {list:out, base:base};
+}
+/* one, two, three or four recent lines that come to the difference, to the fils */
+function bcFind(target, list){
+  var T=Math.round(target*100), L=list.slice(0,160).map(function(x){ return {x:x, c:Math.round(x.by*100)}; }), n=L.length, i,j,k;
+  for(i=0;i<n;i++) if(L[i].c===T) return [L[i].x];
+  var at={}; for(i=n-1;i>=0;i--) (at[L[i].c]=at[L[i].c]||[]).push(i);
+  function last(c,min){ var q=at[c]||[]; for(var z=q.length-1;z>=0;z--) if(q[z]>min) return q[z]; return -1; }
+  for(i=0;i<n;i++){ j=last(T-L[i].c,i); if(j>0) return [L[i].x,L[j].x]; }
+  var m=Math.min(n,70); for(i=0;i<m;i++) for(j=i+1;j<m;j++){ k=last(T-L[i].c-L[j].c,j); if(k>0) return [L[i].x,L[j].x,L[k].x]; }
+  m=Math.min(n,26); for(i=0;i<m;i++) for(j=i+1;j<m;j++) for(k=j+1;k<m;k++){ var q=last(T-L[i].c-L[j].c-L[k].c,k); if(q>0) return [L[i].x,L[j].x,L[k].x,L[q].x]; }
+  return null;
+}
+function bcWhy(r){
+  var all=bcLines(), t=todayISO(), back=function(n){ return new Date(wioDay(t)*864e5-n*864e5).toISOString().slice(0,10); }, from=[];
+  if(all.base) from.push(all.base); from.push(back(30),back(90)); var usable=all.list.filter(function(x){ return x.kind!=="balance"; }), hit=null, since="";
+  for(var i=0;i<from.length && !hit;i++){ var L=usable.filter(function(x){ return x.d>=from[i]; }); hit=bcFind(r.diff,L); since=from[i]; }
+  return {hit:hit, base:all.base, list:usable, since:all.base||back(30)};
+}
+var BCNOTE={nocopy:"not copied to any account", nothing:"marked “nothing to copy”", part:"copied with a different amount", norec:"no line like it in a bank sheet", nb:"marked “no bank needed”"};
+function bcRow(x,hit){
+  var bank=isMirror(x.a);
+  return '<div class="bcl'+(hit?" hit":"")+'"><div>'+esc(UP(x.e.details)||"(no details)")+'<small>'+esc(fmtDate(x.d))+' · '+esc(x.a.name)+' · '+esc(x.note||BCNOTE[x.kind])+'</small></div><div class="am" style="color:var('+(x.by<0?"--neg":"--pos")+')">'+esc(plain(x.by,"AED",true))+'</div>'+
+    '<div class="do"><button class="tbtn ghost" data-bcgo="'+esc(x.e.id)+'" data-acc="'+esc(x.a.id)+'">Show the line</button>'+
+    (bank && (x.kind==="nocopy"||x.kind==="nothing") && canWrite() ? '<select data-bccopy="'+esc(x.e.id)+'" data-acc="'+esc(x.a.id)+'"><option value="">Copy it to…</option>'+bcPeople().map(function(a){ return '<option value="'+esc(a.id)+'">'+esc(a.name)+'</option>'; }).join("")+(canSplit(x.e)?'<option value="__SPLIT__">Split between accounts…</option>':'')+'</select>' : '')+'</div></div>';
+}
+function bcHtml(){
+  var r=bankCheck(), on=bcCounted(), p=function(v,c){ return v?esc(plain(v,c||"AED")):""; }, say=lsGet("bcsay",{})||{}, multi=r.banks.filter(function(b){ return b.aed||b.usd||b.eur; });
+  if(!multi.length) multi=r.banks.slice(0,1);
+  var left='<table class="bct"><thead><tr><th></th><th>AED</th><th>USD</th><th>EUR</th></tr></thead><tbody>'+
+    multi.map(function(b){ return '<tr><td>'+esc(b.a.name)+'</td><td>'+esc(plain(b.aed))+(b.usd?'<small class="ph">USD '+esc(plain(b.usd,"USD"))+'</small>':'')+'</td><td>'+p(b.usd,"USD")+'</td><td>'+p(b.eur,"EUR")+'</td></tr>'; }).join("")+
+    (r.usd?'<tr class="off"><td>Dollars in AED<small>× '+esc(USD_RATE)+'</small></td><td>'+esc(plain(r.usdAed))+'</td><td></td><td></td></tr>':'')+
+    '<tr class="sum"><td>In the banks</td><td>'+esc(plain(r.bank))+'</td><td></td><td>'+p(r.eur,"EUR")+'</td></tr><tr class="gap"><td colspan="4"></td></tr>'+
+    r.accs.map(function(x){ return '<tr><td><label><input type="checkbox" data-bcacc="'+esc(x.a.id)+'" checked>'+esc(x.a.name)+'</label></td><td>'+esc(plain(x.val))+(x.usd?'<small>'+esc(plain(x.aed))+' + USD '+esc(plain(x.usd,"USD"))+'</small>':'')+'</td><td></td><td>'+p(x.eur,"EUR")+'</td></tr>'; }).join("")+
+    '<tr class="sum"><td>In the accounts</td><td>'+esc(plain(r.acc))+'</td><td></td><td>'+p(r.accEur,"EUR")+'</td></tr>'+
+    '<tr class="sum"><td>Difference</td><td style="color:var('+(Math.abs(r.diff)<0.005?"--pos":"--warn")+')">'+esc(plain(r.diff,"AED",true))+'</td><td></td><td style="color:var('+(Math.abs(r.eurDiff)<0.005?"--pos":"--warn")+')">'+(r.eur||r.accEur?esc(plain(r.eurDiff,"EUR",true)):"")+'</td></tr>'+
+    r.out.map(function(x){ return '<tr class="off"><td><label><input type="checkbox" data-bcacc="'+esc(x.a.id)+'">'+esc(x.a.name)+'</label><small>not counted</small></td><td>'+esc(plain(x.val))+'</td><td></td><td>'+p(x.eur,"EUR")+'</td></tr>'; }).join("")+'</tbody></table>'+
+    '<details class="bcsay"'+(Object.keys(say).length?" open":"")+'><summary>Compare with what the bank app shows</summary>'+multi.map(function(b){ var s=say[b.a.id]||{}; return '<div class="row"><b>'+esc(b.a.name)+'</b>'+["aed","usd","eur"].map(function(c){ return '<input inputmode="decimal" data-say="'+esc(b.a.id)+'" data-c="'+c+'" placeholder="'+c.toUpperCase()+'" aria-label="'+esc(b.a.name)+' '+c.toUpperCase()+'" value="'+esc(s[c]!=null?plain(s[c],c.toUpperCase()):"")+'">'; }).join("")+'<div class="msg" data-msg="'+esc(b.a.id)+'">'+bcSay(b,s)+'</div></div>'; }).join("")+'</details>';
+  var right='';
+  if(r.ok) right='<div class="bcres"><b>✓ Everything matches</b><span>What is in the banks is exactly what the accounts say.</span></div>';
+  else {
+    var w=bcWhy(r), hit=w.hit||[], ids={}; hit.forEach(function(x){ ids[x.e.id]=1; });
+    right='<div class="bcres bad"><b>'+esc(plain(r.diff,"AED",true))+'</b><span>'+(Math.abs(r.diff)<0.005?"The dirhams match; only the euros differ.":r.diff<0?"The banks hold less than the accounts say. Usually money left the bank and was not taken from any account.":"The banks hold more than the accounts say. Usually money arrived and was not given to any account.")+'</span></div>';
+    if(hit.length) right+='<div class="bcg"><h5>'+(hit.length===1?"This line is":"These "+hit.length+" lines come to")+' exactly '+esc(plain(r.diff,"AED",true))+'</h5><p>Very likely the reason.</p>'+hit.map(function(x){ return bcRow(x,1); }).join("")+'</div>';
+    var rec=w.list.filter(function(x){ return x.d>=w.since && !ids[x.e.id]; });
+    if(rec.length && Math.abs(r.diff)>=0.005){ var sum=0; rec.concat(hit).forEach(function(x){ sum+=x.by; });
+      right+='<details class="bcg"'+(hit.length?"":" open")+'><summary><h5 style="display:inline-block;cursor:pointer">'+(hit.length?"Other lines":"Lines")+' that are on one side only, since '+esc(fmtDateShort(w.since))+' ('+rec.length+')</h5></summary>'+(w.base?'<p>Counting from your last “balanced” line.</p>':'')+rec.slice(0,40).map(function(x){ return bcRow(x); }).join("")+(rec.length>40?'<p>…and '+(rec.length-40)+' more.</p>':'')+(!hit.length?'<p>Together they come to '+esc(plain(sum,"AED",true))+'. Anything beyond that is older.</p>':'')+'</details>'; }
+    else if(!hit.length && Math.abs(r.diff)>=0.005) right+='<p class="hint">Every line since '+esc(fmtDateShort(w.since))+' is on both sides, so the difference is older than that or in an opening balance.</p>';
+  }
+  return '<div class="bcwrap"><div>'+left+'</div><div>'+right+'</div></div>';
+}
+function bcSay(b,s){
+  var o=[]; [["aed","AED"],["usd","USD"],["eur","EUR"]].forEach(function(c){ if(s[c[0]]==null) return; var d=r2(s[c[0]]-b[c[0]]); o.push(Math.abs(d)<0.005?c[1]+" matches":"the bank has <b>"+esc(fmt(Math.abs(d),c[1]))+"</b> "+(d>0?"more":"less")+" than the sheet"); });
+  return o.length?o.join(" · ")+(s.at?" <span>(typed "+esc(fmtDateShort(s.at))+")</span>":""):"Type a figure to see if the sheet is up to date.";
+}
+function bcWire(host, again){
+  $$("[data-bcacc]",host).forEach(function(c){ c.onchange=function(){ var o=bcCounted(); o[c.dataset.bcacc]=c.checked; lsSet("bcacc",o); again(); }; });
+  $$("[data-bcgo]",host).forEach(function(b){ b.onclick=function(){ closeModal(); jumpToEntry(b.dataset.acc, b.dataset.bcgo); }; });
+  $$("[data-bccopy]",host).forEach(function(s){ s.onchange=function(){ var v=s.value, id=s.dataset.bccopy; if(!v) return; s.value=""; var e=DB.entries[id]; if(!e) return;
+    if(S.activeId!==s.dataset.acc){ saveScroll(); S.activeId=s.dataset.acc; clearPick(); cacheAll(); renderAll(); }
+    if(COPYMATCH[id]==="none"){ var t=String(e.tag||"").split(",").filter(function(k){ return k.trim()!=="cp:-"; }).join(","); e.tag=t; op({t:"update", id:id, field:"tag", val:t}); rebuild(); }
+    if(v==="__SPLIT__"){ closeModal(); return openSplit(id,false); }
+    copyEntries([id], v); if($("#scrim").classList.contains("show")) again(); }; });
+  $$("[data-say]",host).forEach(function(i){ i.onchange=function(){ var o=lsGet("bcsay",{})||{}, k=i.dataset.say, x=o[k]=o[k]||{}, v=i.value.trim(); if(!v) delete x[i.dataset.c]; else { var n=parseAmount(v); if(isNaN(n)) return toast("That is not an amount"); x[i.dataset.c]=n; x.at=todayISO(); } if(x.aed==null&&x.usd==null&&x.eur==null) delete o[k]; lsSet("bcsay",o);
+    var b=bankCheck().banks.filter(function(y){ return y.a.id===k; })[0]; $('[data-msg="'+k+'"]',host).innerHTML=bcSay(b,o[k]||{}); if(v) i.value=plain(o[k][i.dataset.c],i.dataset.c.toUpperCase()); }; });
+}
+function openBankCheck(){
+  if(!bankCheckOn()) return nope("The bank check needs every account");
+  openModal('<header><div><h3>Bank check</h3><p>What is in the banks, against what the accounts say</p></div><button class="tbtn" data-close aria-label="Close">✕</button></header><div class="body" id="bc-body"></div>');
+  (function draw(){ var h=$("#bc-body"); if(!h) return; h.innerHTML=bcHtml(); bcWire(h,draw); })();
+}
+
+/* ------------------------------------------------------------------- the menu */
+function openMenu2(){
+  var sheet=!isAll()&&!isCars(), w=canWrite();
+  var G=[
+    ["This sheet",[ sheet&&w&&["Sort by date","Newest first",sortByDate], sheet&&w&&["Exchange currency","Dirhams, dollars, euros",function(){ openExchange(); }], sheet&&w&&["Cash and bank balances","Set what you actually have",function(){ openBalances(S.activeId); }], sheet&&["Select rows","Tag, copy or delete several",function(){ if(isTouch()){ document.body.classList.toggle("picking"); toast("Tick the rows you want"); } else selectAll(true); }], ["Print","",function(){ restRows(); window.print(); }] ]],
+    ["Bank",[ bankCheckOn()&&["Bank check","Do the banks and accounts agree?",openBankCheck], can("bank")&&["Import FAB statements","The Excel file of each account",function(){ openFabImport(); }], can("bank")&&["Import another bank","Wio or any CSV statement",function(){ openBankImport(); }] ]],
+    ["Look back",[ ["Find anything","Every account at once",openFind], ["History","Every change, who and when",function(){ openHistory(null); }], ["Balances on a date","What each account held",openAsOf], ["Version history","Every saved version",function(){ openSnapshots(); }] ]],
+    ["Set up",[ ["Accounts","Names, currency, opening balance",openAccounts], can("importExport")&&["Paste rows","From Google Sheets",openImport], can("importExport")&&["Export","CSV and snapshots",openExport], isAdmin()&&["Admin settings","People, permissions, money",function(){ openAdmin(); }] ]],
+    ["Look",[ [S.theme==="dark"?"Light colours":"Dark colours","",function(){ S.theme=S.theme==="dark"?"light":"dark"; cacheAll(); renderAll(); }], ["Refresh now","Fetch the Sheet this second",refreshNow], ["Classic look","Go back to the old page",function(){ setLook("classic"); }], !PORTAL&&["Sign out","You are "+(AUTH.user||""),signOut] ]]
+  ], fn=[];
+  openModal('<header><div><h3>Menu</h3></div><button class="tbtn" data-close aria-label="Close">✕</button></header><div class="body"><div class="mgrid">'+G.map(function(g){ var it=g[1].filter(Boolean); if(!it.length) return ""; return '<h5>'+esc(g[0])+'</h5>'+it.map(function(i){ fn.push(i[2]); return '<button type="button" data-m="'+(fn.length-1)+'"><b>'+esc(i[0])+'</b>'+(i[1]?'<span>'+esc(i[1])+'</span>':'')+'</button>'; }).join(""); }).join("")+'</div></div>');
+  $$("#modal [data-m]").forEach(function(b){ b.onclick=function(){ closeModal(); fn[+b.dataset.m](); }; });
+}
+/* --------------------------------------------- find anything, in every account */
+function openFind(){
+  openModal('<div class="find"><input id="find-q" type="search" placeholder="Name, amount, date or account" autocomplete="off" data-autofocus aria-label="Find anything"><div class="res" id="find-r"></div></div>'); $("#modal").classList.add("findmode");
+  var q=$("#find-q"), box=$("#find-r"), cur=0, acts=[], pool=null;
+  function load(){ pool=[]; visibleAccounts().forEach(function(a){ a.entries.forEach(function(e){ if(isAnchor(e)) return; var v=Number(e.amount)||0, f=fxText(e)||""; pool.push({a:a,e:e,d:dayKey(e),s:(UP(e.details)+" "+a.name+" "+Math.abs(v).toFixed(2)+" "+String(f).replace(/,/g,"")+" "+fmtDate(e.date)+" "+dayKey(e)).toUpperCase()}); }); }); pool.sort(function(x,y){ return x.d<y.d?1:-1; }); }
+  function draw(){
+    var k=q.value.trim().toUpperCase().replace(/(\d),(?=\d{3})/g,"$1"), w=k.split(/\s+/).filter(Boolean), h=""; acts=[]; cur=0;
+    function row(l,sub,am,f){ acts.push(f); return '<button type="button" data-i="'+(acts.length-1)+'"'+(acts.length===1?' class="on"':'')+'><span><b>'+l+'</b><br><small>'+sub+'</small></span><span class="am">'+am+'</span></button>'; }
+    var ac=visibleAccounts().filter(function(a){ return !k || a.name.toUpperCase().indexOf(k)>-1; });
+    if(ac.length && (!k||ac.length<6)) h+='<h5>Accounts</h5>'+ac.map(function(a){ var t=totals(a); return row(esc(a.name),t.n+" entries",esc(fmt(t.bal,a.currency)),function(){ saveScroll(); S.activeId=a.id; clearPick(); cacheAll(); renderAll(); restoreScroll(); }); }).join("");
+    if(k.length>1){ if(!pool) load(); var n=0, r=[]; for(var i=0;i<pool.length;i++){ if(w.every(function(x){ return pool[i].s.indexOf(x)>-1; })){ n++; if(r.length<40) r.push(pool[i]); } }
+      h+=r.length?'<h5>'+n+(n===1?" payment":" payments")+(n>40?", the latest 40":"")+'</h5>'+r.map(function(x){ var v=Number(x.e.amount)||0, f=isForeign(x.e)&&!v; return row(esc(UP(x.e.details)||"(no details)"),esc(fmtDate(x.e.date))+" · "+esc(x.a.name),'<span style="color:var('+((f?amtNeg(x.e):v<0)?"--neg":"--pos")+')">'+esc(f?fxText(x.e):fmt(v,x.a.currency,{plus:true}))+'</span>',function(){ jumpToEntry(x.a.id,x.e.id); }); }).join(""):(ac.length?"":'<p>Nothing found for “'+esc(q.value)+'”.</p>'); }
+    box.innerHTML=h; $$("[data-i]",box).forEach(function(b){ b.onclick=function(){ var f=acts[+b.dataset.i]; closeModal(); f(); }; });
+  }
+  var t; q.oninput=function(){ clearTimeout(t); t=setTimeout(draw,90); };
+  q.onkeydown=function(e){ var b=$$("[data-i]",box); if(e.key==="ArrowDown"||e.key==="ArrowUp"){ e.preventDefault(); if(!b.length) return; b[cur]&&b[cur].classList.remove("on"); cur=(cur+(e.key==="ArrowDown"?1:-1)+b.length)%b.length; b[cur].classList.add("on"); b[cur].scrollIntoView({block:"nearest"}); } else if(e.key==="Enter"){ e.preventDefault(); clearTimeout(t); if(q.value.trim()&&!acts.length) draw(); if(b[cur]) b[cur].click(); } };
+  draw();
+}
+/*/newlook-js*/
 function applyRole(){
   var ie = can("importExport") ? "" : "none";
   $("#btn-import").style.display = (can("importExport")||can("bank")) ? "" : "none";
@@ -2324,7 +2767,8 @@ function heroCurrencies(t, a){
   return one(t.bal, a.currency, usdOf(t.bal,a.currency))+
     fxHeld(t.fx).map(function(c){ return one(t.fx[c], c); }).join("");
 }
-function renderStats(){
+function renderStats(){ drawStats(); lookAfter(); }
+function drawStats(){
   var a=acct();
   if(isCars()){
     var T=carTotals(S.cars);
@@ -2430,7 +2874,7 @@ function renderMonths(){
 function amtCell(e,a,v,isBlank){
   if(isBlank) return '<td class="c-amt num amt zero" data-field="amount"></td>';
   var f=fxOf(e), ks=FX_CURS.filter(function(c){ return f[c]; });
-  if(!ks.length) return '<td class="c-amt num amt '+(v===0?"zero":(v<0?"neg":"pos"))+'" data-field="amount">'+fmt(v,a.currency,{plus:true})+'</td>';
+  if(!ks.length) return '<td class="c-amt num amt '+(v===0?"zero":(v<0?"neg":"pos"))+'" data-field="amount">'+(V2?plain(v,a.currency,true):fmt(v,a.currency,{plus:true}))+'</td>';
   var legs=ks.map(function(c){ return {c:c, v:f[c]}; });
   if(Math.abs(v)>=0.005) legs.push({c:a.currency, v:v});
   legs.sort(function(x,y){ return (y.v>0)-(x.v>0); });            /* what came in on top */
@@ -2438,7 +2882,7 @@ function amtCell(e,a,v,isBlank){
   return '<td class="c-amt num amt fx '+(main.v<0?"neg":"pos")+'" data-field="amount" title="'+(rest.length?"Exchange":"Held in "+main.c+" — not in the AED balance")+'">'+
     esc(fmt(main.v,main.c,{plus:true}))+
     (rest.length?'<span class="fxsub">'+rest.map(function(l){ return esc(fmt(l.v,l.c,{plus:true})); }).join(" · ")+(r?' @ '+r:'')+'</span>'
-                :'<span class="fxsub">'+esc(main.c)+' bank</span>')+'</td>';
+                :(V2?'':'<span class="fxsub">'+esc(main.c)+' bank</span>'))+'</td>';
 }
 function fxBalText(o){ return Object.keys(o).map(function(c){ return esc(fmt(o[c],c)); }).join(" · "); }
 function renderTable(){
@@ -2461,7 +2905,7 @@ function renderTable(){
       fk.forEach(function(c){ if(!isHidden(ee)) fxrun[c]=Math.round((fxrun[c]+ff[c])*100)/100; fxbal[ee.id][c]=fxrun[c]; });
     }
   }
-  var html=rows.map(function(e,idx){
+  var lastD="", parts=rows.map(function(e,idx){
     var col=colourOf(e), t=tagOf(col), rem=isRem(e), hid=isHidden(e), anc=isAnchor(e), v=Number(e.amount)||0;
     var isBlank = !String(e.details||"").trim() && !e.date && v===0;
     var tip="Added by "+(e.createdBy||"?")+" · "+fmtWhen(e.createdAt)+
@@ -2470,32 +2914,36 @@ function renderTable(){
     if(PICK[e.id]) cls.push("picked");
     if(FLASHTO[e.id] && FLASHTO[e.id]>Date.now()) cls.push("flash");
     if(isBlank) cls.push("blank");
+    if(V2){ if(e.date && e.date===lastD) cls.push("same"); lastD=e.date; }
     return '<tr data-id="'+e.id+'" title="'+esc(tip)+'" '+(t?'data-tag="'+col+'" ':'')+(cls.length?'class="'+cls.join(" ")+'"':'')+'>'+
-      '<td class="c-sel"><input type="checkbox" data-pick="'+e.id+'" '+(PICK[e.id]?"checked":"")+'></td>'+
+      '<td class="c-sel" data-n="'+(idx+1)+'"><input type="checkbox" data-pick="'+e.id+'" '+(PICK[e.id]?"checked":"")+'></td>'+
       '<td class="c-no num">'+(idx+1)+'</td>'+
       '<td class="c-date" data-field="date">'+(isBlank?"":esc(isTouch()?fmtDateShort(e.date):fmtDate(e.date)))+'</td>'+
+      (V2 ? '<td class="c-det" data-field="details"><div class="dtw"><div class="dt">'+(rem?BELL:"")+(anc?ANCH:"")+(hid?'<button class="unhide" data-hide="'+e.id+'" title="Not counted — click to count it again">'+EYE+'</button>':'')+esc(UP(e.details))+'</div><div class="tg">'+(mir?copyChip(e,a):bankChip(e,a))+invChip(e,a)+'</div></div></td>' :
       '<td class="c-det" data-field="details">'+(rem?BELL:"")+(anc?ANCH:"")+
         (mir?copyChip(e,a):bankChip(e,a))+invChip(e,a)+
         (hid?'<button class="unhide" data-hide="'+e.id+'" title="Not counted — click to count it again">'+EYE+'</button>':'')+
-        esc(UP(e.details))+'</td>'+
+        esc(UP(e.details))+'</td>')+
       '<td class="c-pay" data-field="payBy">'+(isBlank?"":'<span class="pill '+(String(e.payBy).toUpperCase()==="BANK"?"bank":"")+'">'+esc(e.payBy||"CASH")+'</span>')+'</td>'+
       amtCell(e,a,v,isBlank)+
-      '<td class="c-bal num">'+(isBlank?"":(hid?"—":(off?"·":(fxbal[e.id]&&!v ? fxBalText(fxbal[e.id]) : esc(fmt(bal[e.id],a.currency))+(fxbal[e.id]?'<span class="fxsub">'+fxBalText(fxbal[e.id])+'</span>':'')))))+'</td>'+
+      '<td class="c-bal num">'+(isBlank?"":(hid?"—":(off?"·":(fxbal[e.id]&&!v ? fxBalText(fxbal[e.id]) : esc(V2?plain(bal[e.id],a.currency):fmt(bal[e.id],a.currency))+(fxbal[e.id]&&!V2?'<span class="fxsub">'+fxBalText(fxbal[e.id])+'</span>':'')))))+'</td>'+
       '<td class="c-act">'+
         '<button class="eye only-wide" data-hide="'+e.id+'" title="'+(hid?"Count this entry again":"Leave this entry out of the totals")+'">'+EYE+'</button>'+
         (off?'':'<button class="drag" data-drag="'+e.id+'" title="Hold and drag to move this row">'+GRIP+'</button>')+
         '<button class="rowmenu" data-id="'+e.id+'" title="Row actions">⋯</button>'+
       '</td></tr>';
-  }).join("");
-  if(!off) html+='<tr class="opening"><td class="c-sel"></td><td class="c-no"></td>'+
+  }), html="";
+  if(!off) html='<tr class="opening"><td class="c-sel"></td><td class="c-no"></td>'+
     '<td class="c-date">Opening</td>'+
-    '<td class="c-det">Opening / carried-forward balance</td>'+
+    '<td class="c-det">'+(V2?'<div class="dtw"><div class="dt">Opening / carried-forward balance</div></div>':'Opening / carried-forward balance')+'</td>'+
     '<td class="c-pay"></td>'+
     '<td class="c-amt num" id="opening-cell">'+esc(fmt(a.opening,a.currency))+'</td>'+
     '<td class="c-bal num">'+esc(fmt(a.opening,a.currency))+'</td><td class="c-act"></td></tr>';
   (function(){
     var tw=$("#tablewrap"), top=tw?tw.scrollTop:0, wy=window.scrollY||window.pageYOffset||0;
-    $("#tbody").innerHTML=html;
+    REST=null;
+    if(V2 && parts.length>150 && top<200 && wy<200){ $("#tbody").innerHTML=parts.slice(0,90).join(""); REST={h:parts.slice(90).join("")+html}; REST.t=setTimeout(restRows,40); }
+    else $("#tbody").innerHTML=parts.join("")+html;
     if(tw) tw.scrollTop=top;
     if((window.scrollY||window.pageYOffset||0)!==wy) window.scrollTo(0,wy);
   })();
@@ -2516,7 +2964,7 @@ function renderTable(){
       (totals(a).hidden?' · <b>'+totals(a).hidden+'</b> not counted ('+fmt(totals(a).hiddenSum,a.currency)+')':'')+
       (mir?' · <span class="lnk" data-ncp="1"><b>'+notCopiedCount(a)+'</b> not copied to another account yet</span>':'')+
       (!mir && BANKWATCH && noBankCount(a) ? ' · <span class="lnk" data-nbr="1"><b>'+noBankCount(a)+'</b> bank payment'+(noBankCount(a)===1?"":"s")+' with no bank record</span>':'')+
-      ' · newest first · tap a cell to edit · hold the dots on the right and drag to move a row · '+(isTouch()?"long-press":"right-click")+' a row for more';
+      (V2 ? '' : ' · newest first · tap a cell to edit · hold the dots on the right and drag to move a row · '+(isTouch()?"long-press":"right-click")+' a row for more');
   if(!off){ var oc=$("#opening-cell"); if(oc){ oc.style.cursor="text"; oc.onclick=function(){ editOpening(oc); }; } }
   var ncl=$("#footnote [data-ncp]"); if(ncl) ncl.onclick=function(){ ui.tag="ncp"; renderChips(); renderTable(); };
   var nbl=$("#footnote [data-nbr]"); if(nbl) nbl.onclick=function(){ ui.tag="nbr"; renderChips(); renderTable(); };
@@ -2554,7 +3002,8 @@ function renderAllView(){
       '<td class="num" data-l="Payable">'+fmt(t.pay,a.currency)+'</td>'+
       '<td class="num" data-l="Balance" style="font-weight:700;color:'+(t.bal<0?"var(--neg)":"var(--ink)")+'">'+fmt(t.bal,a.currency)+'</td></tr>';
   }).join("");
-  av.innerHTML = head+
+  var bcx=bankCheckOn()?'<div class="bcbox"><h3>Bank check</h3><div id="bc-all"></div></div>':'';
+  av.innerHTML = (V2 ? (curs.length>1?head:'') : head+bcx)+
     '<table class="atable"><thead><tr><th>Account</th><th>Entries</th><th>In</th><th>Out</th><th>Cash</th><th>Bank</th><th>Receivable</th><th>Payable</th><th>Balance</th></tr></thead>'+
     '<tbody>'+rows+'</tbody>'+
     '<tfoot><tr><td>TOTAL <span style="font-weight:500;color:var(--ink-3)">(counted accounts)</span></td><td class="num" data-l="Entries">'+T.n+'</td>'+
@@ -2562,7 +3011,8 @@ function renderAllView(){
     '<td class="num" data-l="Cash">'+fmt(T.cash,main)+'</td><td class="num" data-l="Bank">'+fmt(T.bank,main)+'</td>'+
     '<td class="num" data-l="Receivable">'+fmt(T.recv,main)+'</td><td class="num" data-l="Payable">'+fmt(T.pay,main)+'</td>'+
     '<td class="num" data-l="Balance" style="color:'+(T.bal<0?"var(--neg)":"var(--pos)")+'">'+fmt(T.bal,main)+'</td></tr></tfoot></table>'+
-    '<p class="hint" style="margin-top:14px">Any account with “CASH” in its name is listed but left out of the total, so cash held inside another account is not counted twice. Tap a row to open that account.</p>';
+    '<p class="hint" style="margin-top:14px">Any account with “CASH” in its name is listed but left out of the total, so cash held inside another account is not counted twice. Tap a row to open that account.</p>'+(V2?bcx:'');
+  if(bcx) (function draw(){ var h=$("#bc-all"); if(!h) return; h.innerHTML=bcHtml(); bcWire(h,function(){ draw(); lookBank(); }); })();
   $$("#allview tr[data-go]").forEach(function(tr){
     tr.onclick=function(){ saveScroll(); S.activeId=tr.dataset.go; cacheAll(); renderAll(); restoreScroll(); };
   });
@@ -2963,7 +3413,7 @@ function undoItem(item){
   }).catch(function(){ toast("Could not load the whole change — try again when you are online"); });
 }
 function renderFeed(){
-  var cached=visibleAudit(DB.audit), items=groupAudit(cached);
+  var cached=visibleAudit(DB.audit), items=groupAudit(V2?cached.filter(function(r){ return r.action!=="LOGIN"; }):cached);
   if(items.length){ var lastIt=items[items.length-1]; lastIt.trunc = lastIt.key && cached.length>=60; }
   items=items.slice(0,25);
   $("#feed").innerHTML = items.length ? items.map(function(it,i){
@@ -2987,6 +3437,7 @@ function saveScroll(){
                         win: window.scrollY||window.pageYOffset||0 };
 }
 function restoreScroll(){
+  if(REST){ var s0=SCROLL[scrollKey()]; if(s0 && (s0.tw>200 || s0.win>200)) restRows(); }
   var s=SCROLL[scrollKey()]||{tw:0,cb:0,av:0,win:0};
   var put=function(){
     var tw=$("#tablewrap"); if(tw) tw.scrollTop=s.tw;
@@ -3035,7 +3486,7 @@ function syncSelAllBox(){
 }
 function renderBulk(){
   var n=pickCount(), bar=$("#bulkbar");
-  bar.classList.toggle("show", n>0);
+  bar.classList.toggle("show", n>0); document.body.classList.toggle("picking", n>0);
   if(!n) return;
   $("#bulk-n").textContent=n+" selected";
   var ssum=0; Object.keys(PICK).forEach(function(id){ var e=DB.entries[id]; if(e) ssum+=Number(e.amount)||0; });
@@ -4685,6 +5136,7 @@ function openCtx(x,y,id){
   c.innerHTML='<div class="lab">Colour tag</div><div class="swatches">'+
     TAGS.map(function(t){ return '<button class="sw2 '+(colourOf(e)===t.id?"on":"")+'" style="background:'+t.color+'" data-tag="'+t.id+'" title="'+esc(tagLabel(t.id))+'"></button>'; }).join("")+
     '<button class="sw2 '+(!colourOf(e)?"on":"")+'" style="background:var(--panel-2);color:var(--ink-3);border:1px dashed var(--line)" data-tag="" title="No tag">✕</button></div>'+
+    (V2&&isTouch()?'<button class="ci" data-act="pick">☑ Select this and others</button>':'')+
     '<button class="ci" data-act="rem">'+(isRem(e)?"🔕 Remove from reminders":"🔔 Add to reminders")+'</button>'+
     '<button class="ci" data-act="hide">'+EYE+(isHidden(e)?" Count this entry again":" Leave out of the totals")+'</button>'+
     '<button class="ci" data-act="fx">💱 Currency (AED / USD / EUR)</button>'+
@@ -4719,7 +5171,7 @@ function openCtx(x,y,id){
   c.classList.add("show");
   if(!isTouch()){
     c.style.left=Math.min(x, innerWidth-c.offsetWidth-10)+"px";
-    c.style.top =Math.min(y, innerHeight-c.offsetHeight-10)+"px";
+    c.style.top =Math.max(10,Math.min(y, innerHeight-c.offsetHeight-10))+"px"; c.scrollTop=0;
   }
   $$(".sw2",c).forEach(function(b){
     b.onclick=function(){
@@ -4757,6 +5209,7 @@ function openCtx(x,y,id){
     b.onclick=function(){
       var act=b.dataset.act; closeCtx();
       if(act==="hist") return openHistory(e.id);
+      if(act==="pick") return togglePick(e.id);
       if(act==="cplink") return openCopyPicker(e.id);
       if(act==="inv") return PORTAL.openLink(e.id);
       if(act==="split") return openSplit(e.id, ctxMode!=="copy");
@@ -4808,12 +5261,12 @@ function openModal(html){
   $$("#modal [data-close]").forEach(function(b){ b.onclick=closeModal; });
 }
 function closeModal(){
-  $("#modal").classList.remove("vhmode"); $("#modal").classList.remove("splmode");
+  $("#modal").classList.remove("vhmode"); $("#modal").classList.remove("splmode"); $("#modal").classList.remove("findmode");
   var ar=$("#addrow");
   if(ar && ar.parentNode && ar.parentNode.id==="add-host"){
     document.body.classList.remove("addopen");
     $(".ledger").insertBefore(ar, $("#tablewrap"));
-    ar.style.display="";
+    ar.style.display=""; placeAdd();
     renderTable();
   }
   $("#scrim").classList.remove("show"); $("#modal").innerHTML="";
@@ -4833,6 +5286,7 @@ function openAddSheet(){
 
 /* ---- menu sheet (mobile) ---- */
 function openMenu(){
+  if(V2) return openMenu2();
   var items=[
     ["Refresh now","Fetch the Sheet this second","refresh"],
     ["Balances on a date","What every account held on any past day","asof"],
@@ -4845,6 +5299,8 @@ function openMenu(){
     can("importExport")?["Export","CSV and snapshots","export"]:null,
     isAdmin()?["Admin settings","People, permissions, money, backups","admin"]:null,
     readOnly()?null:["Cash and bank balances","Set what you actually have, per account","bal"],
+    bankCheckOn()?["Bank check","Do the banks and the accounts agree?","bcheck"]:null,
+    ["New look","The sheet first, everything else slim","newlook"],
     readOnly()?null:["Sort by date","Reorder this account, newest first","sort"],
     [S.theme==="dark"?"Light mode":"Dark mode","Switch the look","theme"],
     PORTAL?null:["Sign out","You are "+(AUTH.user||"—"),"out"]
@@ -4857,6 +5313,8 @@ function openMenu(){
     b.onclick=function(){
       var d=b.dataset.do; closeModal();
       if(d==="refresh") return refreshNow();
+      if(d==="bcheck") return openBankCheck();
+      if(d==="newlook") return setLook("new");
       if(d==="asof") return openAsOf();
       if(d==="snap") return openSnapshots();
       if(d==="history") openHistory(null);
@@ -9440,6 +9898,7 @@ function openRestore(){
 
 /* ============================================================ EVENTS ===== */
 function bind(){
+  lookSetup();
   $("#btn-add").onclick=addEntry;
   $("#f-amt").addEventListener("keydown",function(e){ if(e.key==="Enter") addEntry(); });
   $("#f-amt").addEventListener("input",usdHint);
@@ -9486,7 +9945,7 @@ function bind(){
   $("#banner-retry").onclick=function(){ net.bannerHidden=false; flush(); net.lastPull=0; pollTick(); };
   $("#banner-hide").onclick=function(){ net.bannerHidden=true; setNet(net.state,net.lastErr); };
 
-  $("#bulk-clear").onclick=function(){ clearPick(); renderTable(); };
+  $("#bulk-clear").onclick=function(){ clearPick(); document.body.classList.remove("picking"); renderTable(); };
   $("#bulk-del").onclick=bulkDelete;
   $$("#bulk-mode button").forEach(function(b){
     b.onclick=function(){ BULKMODE=b.dataset.m; renderBulk(); };
@@ -9552,6 +10011,7 @@ function bind(){
   });
   $("#tbody").addEventListener("click",function(ev){
     if(ev.target.closest("[data-drag]")) return;
+    if(V2 && isTouch() && document.body.classList.contains("picking") && !ev.target.closest("[data-pick]")){ var tp=ev.target.closest("tr[data-id]"); if(tp) return togglePick(tp.dataset.id); }
     var mb=ev.target.closest(".rowmenu");
     if(mb){ var r=mb.getBoundingClientRect(); return openCtx(Math.max(8,r.left-210), r.bottom+4, mb.dataset.id); }
     var cpg=ev.target.closest("[data-cpygo]");

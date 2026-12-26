@@ -9,6 +9,7 @@
 import * as E from './engine.js';
 import * as DL from './deals.js';
 import * as LK from './links.js';
+import * as AC from './account.js';
 
 let C, ST;
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -173,6 +174,7 @@ function repeatSheet() {
 function meSheet() {
   const A = C.isAdmin(); const pp = $('#pvPick');
   sheet(`<div class="phhd phme"><span class="phav big">${esc((me() || '?')[0].toUpperCase())}</span><div><h2>${esc(me())}</h2><small>${ST.pv ? 'You are previewing this person' : A ? 'Admin' : 'Staff'}</small></div></div><div class="phbody"><div class="phgrid">${apps().map(app).join('')}</div>
+    ${ST.pv ? '' : row('account', I(C.NAVICO.staff), 'My account', 'Your e-mail and password')}
     ${ST.pv ? '' : row('remind', I(G.bell), 'Reminders', isOn() ? 'On. Tap to change the times' : 'Hisaab, invoices and payments, at your times')}
     ${pp ? `<label class="phsel"><span>See what a staff member sees</span><select data-ph-pv>${pp.innerHTML}</select></label>` : ''}
     <button type="button" class="phbtn quiet" data-ph="signout">${I(G.logout, 20)} ${ST.pv ? 'Back to me' : 'Sign out'}</button></div>`, { label: 'Everything' });
@@ -191,6 +193,7 @@ function onClick(e) {
   else if (k === 'find') { location.hash = '#/invoices'; setTimeout(() => { const q = $('#fq'); if (q) q.focus(); }, 60); }
   else if (k === 'hide') { ls.set('sc.hide', ls.get('sc.hide') ? '' : '1'); refreshHome(); }
   else if (k === 'acc') openHisaab(t.dataset.id);
+  else if (k === 'account') via(() => AC.myAccount());
   else if (k === 'signout') via(() => { const b = $('#signout'); if (b) b.click(); });
   else if (k === 'need' && t.dataset.st === 'link') LK.review(); else if (k === 'need') { const f = ST.f; Object.assign(f, { q: '', co: '', status: t.dataset.st || '', stage: t.dataset.sg || '', by: '', from: '', to: '' }); ST.book = C.isAdmin() ? 'all' : ST.book; location.hash = t.dataset.go || '#/invoices'; }
   else if (k === 'edmore') edMore(); else if (k === 'do') { const b = $(t.dataset.sel); closeSheets(); if (b) b.click(); } else if (k === 'invmore') invMore(); else if (k === 'step') step(t.dataset.s); else if (k === 'next') next(); else if (k === 'prev') { const b = $('#ePrev'); if (b) b.click(); }
