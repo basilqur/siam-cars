@@ -52,13 +52,23 @@ export function initPhone(ctx) {
 }
 /* the installed app: opens at once from its own copy, and renews itself */
 export function installed(sa) {
-  standalone = sa; if (!sa || !on() || !('serviceWorker' in navigator)) return; const born = Date.now(); let had = !!navigator.serviceWorker.controller;
+  standalone = sa; const born = Date.now(), sw = 'serviceWorker' in navigator, had = sw && !!navigator.serviceWorker.controller;
+  /* a computer keeps no copy, unless its window was once as small as a phone. A copy that exists is always renewed, whatever the size of the window. */
+  if (!had && !(sa && on() && sw)) return watch();
   navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.go) { goTo(e.data.go); return; } if (e.data !== 'new') return;
     const busy = ST.view === 'edit' || open.length || ($('#modal') && !$('#modal').hidden) || $('#hzSlot'); if (Date.now() - born < 9000 && !busy) { location.reload(); return; }
-    if ($('#phNew')) return; const b = document.createElement('button'); b.id = 'phNew'; b.className = 'phbtn gold phnew'; b.textContent = 'New version ready. Tap to update'; b.onclick = () => { if (ST.view === 'edit' && ST.edDirty) return C.toast('Saving your draft first. Tap again in a second.'); location.reload(); }; document.body.appendChild(b); });
+    offerNew(); });
   const ask = () => { const c = navigator.serviceWorker.controller; if (c) c.postMessage('check'); };
   navigator.serviceWorker.register('/sw.js').then(() => { if (had) ask(); }).catch(e => console.warn('app copy', e));
-  let last = Date.now(); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && Date.now() - last > 60000) { last = Date.now(); ask(); } });
+  let last = Date.now(); const again = () => { if (document.visibilityState === 'visible' && Date.now() - last > 60000) { last = Date.now(); ask(); } };
+  document.addEventListener('visibilitychange', again); addEventListener('focus', again); setInterval(() => { if (Date.now() - last > 15 * 60000) again(); }, 60000);
+}
+function offerNew() { if ($('#phNew')) return; const b = document.createElement('button'); b.id = 'phNew'; b.className = 'phbtn gold phnew'; b.textContent = `New version ready. ${on() ? 'Tap' : 'Click'} to update`; b.onclick = () => { if (ST.view === 'edit' && ST.edDirty) return C.toast('Saving your draft first. Try again in a second.'); location.reload(); }; document.body.appendChild(b); }
+/* a window left open while a new version is published: say so, never reload by itself */
+function watch() {
+  const F = ['/hisaab/index.html', '/js/app.js', '/js/phone.js', '/js/deals.js', '/js/links.js', '/css/app.css']; let was = null, last = 0;
+  const look = async () => { last = Date.now(); try { const t = await Promise.all(F.map(async f => { const r = await fetch(f, { cache: 'no-cache' }); if (!r.ok) return ''; const x = new Uint8Array(await r.arrayBuffer()); let h = x.length; for (let i = 0; i < x.length; i++) h = (h * 31 + x[i]) | 0; return x.length + ':' + h; })); if (t.some(x => !x)) return; if (was && was.some((x, i) => x !== t[i])) offerNew(); was ||= t; } catch (e) { } };
+  setTimeout(look, 2000); const again = () => { if (document.visibilityState === 'visible' && Date.now() - last > 5 * 60000) look(); }; document.addEventListener('visibilitychange', again); addEventListener('focus', again); setInterval(again, 60000); window.__siamCheck = look;
 }
 function netBar() { document.documentElement.classList.toggle('offline', on() && navigator.onLine === false); refreshHome(); }
 /* payments still on this phone, not in the Sheet yet */

@@ -5,6 +5,7 @@
    whole new version first and only then swaps it in, so old and new files are
    never mixed. Used only by the installed phone app, not by browsers.
    It also shows the reminders when the phone receives one. */
+/* edition 3: computers renew their copy too */
 const META = 'siam-meta', PRE = 'siam-app-';
 const FILES = ['/index.html', '/css/app.css', '/css/phone.css', '/js/app.js', '/js/phone.js', '/js/links.js', '/js/deals.js', '/js/engine.js', '/js/share.js', '/js/inlineedit.js', '/js/guard.js', '/js/combo.js', '/js/import-parser.js', '/vendor/firebase.js', '/vendor/qrcode.min.js', '/hisaab/index.html', '/manifest.json', '/data/ports.json',
   '/fonts/cinzel-latin-600-normal.woff2', '/fonts/cinzel-latin-700-normal.woff2', '/fonts/inter-latin-400-normal.woff2', '/fonts/inter-latin-500-normal.woff2', '/fonts/inter-latin-600-normal.woff2', '/fonts/inter-latin-700-normal.woff2', '/fonts/jetbrains-mono-latin-500-normal.woff2', '/icons/icon-maskable-512.png'];

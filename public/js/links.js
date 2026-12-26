@@ -262,8 +262,9 @@ export function invoiceBlock(inv) {
 
 /* =============================================== the list of matches to confirm */
 export const waiting = () => on() && H() ? suggestions().length + broken().length : 0;
-export const reviewCard = () => on() ? '<div id="lkReview"></div>' : '';
-export function paintReview() { const el = $('#lkReview'); if (!el) return; const n = waiting(), t = n ? `<button type="button" class="lkbanner" data-lkdo="review"><b>${n}</b><span>${n === 1 ? 'payment' : 'payments'} to check between Hisaab and your invoices</span></button>` : ''; if (el.__t !== t) { el.__t = t; el.innerHTML = t; } }
+let REV = '';      /* what the card said last, so it does not blink when the page is drawn again */
+export const reviewCard = () => on() ? `<div id="lkReview">${H() ? REV : ''}</div>` : '';
+export function paintReview() { const el = $('#lkReview'); if (!el) return; const n = waiting(), t = n ? `<button type="button" class="lkbanner" data-lkdo="review"><b>${n}</b><span>${n === 1 ? 'payment' : 'payments'} to check between Hisaab and your invoices</span></button>` : ''; REV = t; if (el.__t !== t) { el.__t = t; el.innerHTML = t; } }
 export function review() {
   const b = C.openModal('Payments and invoices', need(), true);
   waitH(good => { if ($('#modal').hidden || !$('.lkwait', b)) return; if (!good) { $('.lkwait', b).outerHTML = noH; return; } draw(); });
