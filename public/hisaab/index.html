@@ -101,6 +101,7 @@ html.in-portal{--sat:0px;--sab:0px;--sal:0px;--sar:0px}   /* the portal around i
   color:var(--ink-2);font-size:12.5px;font-weight:500;border:1px solid transparent;white-space:nowrap}
 .tbtn:hover{background:var(--panel-2);color:var(--ink);border-color:var(--line)}
 .tbtn.primary{background:var(--accent);color:#fff;border-color:transparent;font-weight:600}
+.tbtn:disabled{opacity:.42;cursor:default;pointer-events:none}
 .tbtn.primary:hover{filter:brightness(1.08);background:var(--accent);color:#fff}
 .tbtn.ghost{border:1px solid var(--line)}
 .tbtn.on{background:var(--accent-soft);color:var(--accent);border-color:transparent}
@@ -7845,7 +7846,8 @@ function openFabImport(firstFiles){
         if(l.conf) notes.push('<b style="color:var(--pos)">confirms the payment you added from the invoice:</b> '+esc(UP(l.conf.details||"")));
         else if(l.fix) notes.push('<b style="color:var(--pos)">this is the payment you added from the invoice</b> ('+esc(UP(l.fix.details||""))+", "+esc(isForeign(l.fix)?fxText(l.fix):M(l.fix.amount))+"). Its amount is corrected, it is not added again");
         else if(l.dupe) notes.push("already there: "+esc(UP(l.dupe.details||""))+" · "+esc(fmtDate(dayKey(l.dupe))));
-        if(l.maybe) notes.push('<b style="color:var(--warn)">looks like</b> '+esc(UP(l.maybe.details||""))+" "+M(l.maybe.amount)+" · "+
+        if(l.maybe && l.pair) notes.push('this and the line of <b>'+M(l.pair.amount)+'</b> come to '+M(Math.round((l.amount+l.pair.amount)*100)/100)+': <b style="color:var(--warn)">looks like</b> '+esc(UP(l.maybe.details||""))+" "+M(l.maybe.amount)+" · "+esc(fmtDate(dayKey(l.maybe)))+", which you already have. Leave both unticked if it is the same money");
+        else if(l.maybe) notes.push('<b style="color:var(--warn)">looks like</b> '+esc(UP(l.maybe.details||""))+" "+M(l.maybe.amount)+" · "+
           esc(fmtDate(dayKey(l.maybe)))+" — tick it only if it is new");
         notes.push('<span style="opacity:.7">…'+esc(String(l.acct||"").slice(-4))+" "+esc(l.cur)+"</span>");
         var det=l.custom!=null?l.custom:l.details;
@@ -7872,8 +7874,9 @@ function openFabImport(firstFiles){
     });
     var L=st.left||[], nRows=0; L.forEach(function(g){ nRows+=g.rows.length; });
     var nFees=0; st.lines.forEach(function(l){ nFees+=(l.fees||[]).length; });
+    var wasOpen=!!$("#fi-left details[open]");
     $("#fi-left").innerHTML = (!L.length && !nFees) ? "" :
-      '<details style="margin-top:10px"><summary style="cursor:pointer;font-size:12.5px;color:var(--ink-3)">'+
+      '<details style="margin-top:10px"'+(wasOpen?" open":"")+'><summary style="cursor:pointer;font-size:12.5px;color:var(--ink-3)">'+
         (L.length?'<b>'+nRows+' lines left out</b> — moved between your own FAB accounts':"")+
         (nFees?(L.length?" · ":"")+nFees+" FAB charge"+(nFees===1?"":"s")+" added to "+(nFees===1?"its payment":"their payments"):"")+
       '</summary>'+
@@ -7884,7 +7887,13 @@ function openFabImport(firstFiles){
               return '…'+esc(r.acct.slice(-4))+' <b style="color:'+(r.amount<0?"var(--neg)":"var(--pos)")+'">'+esc(r.cur)+" "+(r.amount<0?"-":"+")+money2(r.amount)+'</b>';
             }).join(" → ")+'<br><span class="hint">'+(g.why==="own"?"moved between your own FAB accounts":"exchanged between your own FAB accounts")+
             (g.diff?" (difference "+M(g.diff)+(Math.abs(g.diff)>=1?", kept as a line":"")+")":"")+'</span></td></tr>';
-        }).join("")+'</table></div>':"")+'</details>';
+        }).join("")+'</table></div>':"")+
+      (nFees?'<div style="border:1px solid var(--line);border-radius:10px;margin-top:8px;overflow:auto;max-height:240px">'+st.lines.filter(function(l){ return (l.fees||[]).length; }).map(function(l){
+          var own=l.rows[0], sum=0; l.fees.forEach(function(f){ sum+=f.amount; }); sum=Math.round(sum*100)/100; var ccy=function(v){ return esc(own.cur+" "+(v<0?"-":"+")+money2(v)); };
+          return '<div class="feeln" style="padding:8px 11px;border-bottom:1px solid var(--line-2);font-size:12.5px;line-height:1.5"><b>'+esc(UP(l.custom!=null?l.custom:l.details))+'</b><br><span class="hint">'+esc(fmtDate(l.date))+(l.dupe?' · already in '+esc(target.name):'')+'</span><br>'+
+            'Payment '+ccy(own.amount)+' · FAB charge <b>'+ccy(sum)+'</b> · written as one line: <b>'+ccy(l.native)+'</b></div>';
+        }).join("")+'</div>':"")+'</details>';
+    var det=$("#fi-left details"); if(det) det.querySelector("summary").onclick=function(){ setTimeout(function(){ if(det.open) det.scrollIntoView({block:"nearest"}); },30); };
     count();
   }
   function count(){
@@ -7915,7 +7924,9 @@ function openFabImport(firstFiles){
     });
     book=Math.round(book*100)/100;
     var parts=[['AED-figure', bank.aed, book, target.currency]];
-    FX_CURS.forEach(function(c){ if(Math.abs(bank.fx[c])>=0.005 || Math.abs(bfx[c])>=0.005) parts.push([c, bank.fx[c], Math.round(bfx[c]*100)/100, c]); });
+    var noFile=[]; function hasFile(c){ return st.files.some(function(f){ return f.cur===c; }); }
+    if(!hasFile("AED") && !bank.parts.some(function(p){ return p.cur==="AED"; }) && (st.usd==="keep" || !hasFile("USD"))){ parts=[]; if(Math.abs(book)>=0.005) noFile.push(target.currency); }
+    FX_CURS.forEach(function(c){ if(Math.abs(bank.fx[c])<0.005 && Math.abs(bfx[c])<0.005) return; if(!hasFile(c)) return noFile.push(c); parts.push([c, bank.fx[c], Math.round(bfx[c]*100)/100, c]); });
     var worst=0;
     var rows=parts.map(function(p){
       var d=Math.round((p[1]-p[2])*100)/100; worst=Math.max(worst,Math.abs(d));
@@ -7926,9 +7937,10 @@ function openFabImport(firstFiles){
     });
     var usdNote = bank.parts.some(function(p){ return p.cur==="USD"; }) && st.usd!=="keep" ? " (dollars at "+esc(USD_RATE)+")" : "";
     $("#fi-recon").innerHTML = !to ? "" :
-      "On "+esc(fmtDate(to))+usdNote+": "+rows.join(" · ")+
-      (worst<1 ? ' — <b style="color:var(--pos)">they match.</b>' :
-        (!useOpen && !(Number(target.opening)) && !target.entries.length ? ' <span class="hint">Tick the starting balance above and they will match.</span>' : ""));
+      (rows.length ? "On "+esc(fmtDate(to))+usdNote+": "+rows.join(" · ") : "")+
+      (rows.length && worst<1 ? ' — <b style="color:var(--pos)">they match.</b>' : !rows.length ? "" :
+        (!useOpen && !(Number(target.opening)) && !target.entries.length ? ' <span class="hint">Tick the starting balance above and they will match.</span>' : ""))+
+      (noFile.length ? '<br><span class="hint">'+esc(noFile.join(" and "))+' not compared: add '+(noFile.length===1?'that FAB file':'those FAB files')+' too if you want to check '+(noFile.length===1?'it':'them')+'.</span>' : "");
 
     var neu=st.lines.filter(function(l){ return !l.dupe && !l.maybe; }).length;
     var dup=st.lines.filter(function(l){ return l.dupe; }).length;
