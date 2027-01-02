@@ -2408,7 +2408,34 @@ function canSeeAudit(r){
   }
   return true;
 }
-function visibleAudit(list){ return (list||[]).filter(canSeeAudit); }
+function visibleAudit(list){ return (list||[]).filter(canSeeAudit).map(auditFix); }
+/* The log's "before" and "after" are free cells, and Google Sheets now and then shows an amount there as a
+   date: -1000 comes back as 1897-04-03T17:17:56Z. Undo must put back the amount, never that. A Sheets date is
+   days since 30 Dec 1899 in the Sheet's own time zone; the right zone is the one that gives whole fils
+   (or, for a date, exactly midnight). What cannot be read for sure is shown as it is and has no Undo. */
+var AUDTZ=null;
+function sheetSerial(iso, whole){
+  var ms=Date.parse(iso); if(isNaN(ms)) return null;
+  if(!AUDTZ){ var me=""; try{ me=Intl.DateTimeFormat().resolvedOptions().timeZone; }catch(e){} AUDTZ=[me,"Asia/Bangkok","Asia/Dubai","Asia/Karachi","UTC"].filter(function(z,i,a){ return z && a.indexOf(z)===i; }); }
+  for(var i=0;i<AUDTZ.length;i++){ try{
+    var p={}; new Intl.DateTimeFormat("en-US",{timeZone:AUDTZ[i],calendar:"gregory",era:"short",year:"numeric",month:"numeric",day:"numeric",hour:"numeric",minute:"numeric",second:"numeric",hourCycle:"h23"}).formatToParts(new Date(ms)).forEach(function(x){ p[x.type]=x.value; });
+    var y=+p.year; if(/^B/.test(p.era||"")) y=1-y; var w=new Date(0); w.setUTCFullYear(y,+p.month-1,+p.day); w.setUTCHours(+p.hour,+p.minute,+p.second,((ms%1000)+1000)%1000);
+    var s=(w.getTime()-Date.UTC(1899,11,30))/864e5, c=whole?s:s*100;
+    if(Math.abs(c-Math.round(c))<2e-4) return {v:whole?Math.round(s):Math.round(c)/100, day:w.toISOString().slice(0,10)};
+  }catch(e){} }
+  return null;
+}
+function auditFix(r){
+  if(!r || r._read) return r; r._read=1;
+  ["oldValue","newValue"].forEach(function(k){
+    var v=r[k]; if(typeof v!=="string" || !/^[+-]?\d{4,6}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$/.test(v)) return;
+    var money=/^(amount|pos|opening)$/.test(r.field||"") || (r.action==="ADD"&&k==="newValue") || (r.action==="DELETE"&&k==="oldValue") || r.action==="OPENING", o;
+    if(r.field==="date"){ o=sheetSerial(v,true); if(o) r[k]=o.day; else r._odd=1; }
+    else if(money){ o=sheetSerial(v,false); if(o) r[k]=o.v; else r._odd=1; }
+    else if(k==="oldValue") r._odd=1;
+  });
+  return r;
+}
 
 /* ============================================================ RENDER ===== */
 function renderAll(){
@@ -3165,6 +3192,7 @@ function auditLine(r){
   }
 }
 function canUndo(r){
+  if(r && r._odd && (r.action==="EDIT"||r.action==="OPENING"||r.action==="ACCOUNT_EDIT")) return false;     /* its old value cannot be read for sure */
   if(!r) return false;
   switch(r.action){
     case "ADD": case "DELETE": case "RESTORE": return !!r.entryId;
@@ -5131,6 +5159,21 @@ function openCarImport(){
 }
 
 /* ====================================================== CONTEXT MENU ===== */
+/* Money that went out and came back: a new line in the same account, today, the other way round. */
+function canRefund(e){ return canWrite() && hasMoney(e) && amtNeg(e) && !isAnchor(e) && !isExchange(e); }
+function refundEntry(id){
+  var e=findEntry(id); if(!e || !canRefund(e)) return; var a=acct();
+  /* colour and currency come along; the bell, "not counted", links to copies and invoices do not */
+  var tag=noCp(fxScaleTag(e.tag,-1)).split(",").filter(function(t){ return t && t!=="rem" && t!=="hide" && t!=="nb" && t!=="anchor"; }).join(",");
+  var min=a.entries.reduce(function(m,x){ return Math.min(m,x.pos); },0)-1, now=new Date().toISOString();
+  var n={id:uid(), accountId:a.id, date:todayISO(), details:UP("REFUND — "+String(e.details||"").replace(/^REFUND\s+—\s+/i,"")), payBy:e.payBy, amount:Number(e.amount)?-Number(e.amount):0, tag:tag};
+  DB.entries[n.id]=Object.assign({pos:min, deleted:"", createdBy:AUTH.user, createdAt:now, updatedBy:AUTH.user, updatedAt:now}, n);
+  op({t:"addEntry", e:n});
+  if(filtersOn()){ ui.q="";ui.tag="all";ui.payBy="all";ui.month="all";$("#q").value="";$("#f-payby").value="all"; }
+  rebuild(); renderAll(); jumpToEntry(a.id, n.id);
+  toast("Refund added, dated today. If only part came back, click its amount to change it.", function(){ if(!DB.entries[n.id]) return; delete DB.entries[n.id]; op({t:"delete", id:n.id}); rebuild(); renderAll(); toast("Refund removed"); });
+  clearTimeout(toast._t); toast._t=setTimeout(function(){ $("#toast").classList.remove("show"); },9000);
+}
 function openCtx(x,y,id){
   var e=findEntry(id); if(!e) return;
   var c=$("#ctx"), others=visibleAccounts().filter(function(a){return a.id!==S.activeId;});
@@ -5142,6 +5185,7 @@ function openCtx(x,y,id){
     '<button class="ci" data-act="hide">'+EYE+(isHidden(e)?" Count this entry again":" Leave out of the totals")+'</button>'+
     '<button class="ci" data-act="fx">💱 Currency (AED / USD / EUR)</button>'+
     (PORTAL&&PORTAL.openLink&&!isAnchor(e)&&hasMoney(e)?'<button class="ci" data-act="inv">🧾 '+(invOf(e).length?"Its invoice":"Link to an invoice…")+'</button>':'')+
+    (canRefund(e)?'<button class="ci" data-act="refund">↩ Refund this payment</button>':'')+
     (isMirror(acct())?'<button class="ci" data-act="cplink">🔗 Where was this copied?</button>':'')+
     (others.length && isMirror(acct())
       ? '<div class="lab">Copy to another account</div><div class="wrap">'+
@@ -5212,6 +5256,7 @@ function openCtx(x,y,id){
       if(act==="hist") return openHistory(e.id);
       if(act==="pick") return togglePick(e.id);
       if(act==="cplink") return openCopyPicker(e.id);
+      if(act==="refund") return refundEntry(e.id);
       if(act==="inv") return PORTAL.openLink(e.id);
       if(act==="split") return openSplit(e.id, ctxMode!=="copy");
       if(act==="fx") return openFxEdit(e.id);
